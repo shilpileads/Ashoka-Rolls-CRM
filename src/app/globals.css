@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafaf9;
+  --foreground: #1c1917;
+  --accent: #d71920;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+html { font-size: 14.5px; }
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; }
+  @page { size: A4; margin: 12mm; }
+}
+
+@keyframes slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+/* All text is black: no grey text anywhere (the grey text classes used across the app are shown black). White text on dark buttons is untouched. */
+[class*="text-stone-"]:not([class*="hover:text-"]),
+[class*="text-gray-"]:not([class*="hover:text-"]),
+[class*="text-slate-"]:not([class*="hover:text-"]),
+[class*="text-zinc-"]:not([class*="hover:text-"]),
+[class*="text-neutral-"]:not([class*="hover:text-"]) { color: #000 !important; }
+[class*="hover:text-"][class*="text-stone-"]:not(:hover),
+[class*="hover:text-"][class*="text-gray-"]:not(:hover) { color: #000 !important; }
+input::placeholder, textarea::placeholder { color: #000 !important; opacity: 1 !important; font-style: italic; }
+
+/* number boxes have no up/down arrows (you type the number) */
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* a box with a list to choose from shows a small arrow, so it is clear that it can be opened */
+input[list]{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' fill='none' stroke='%23444' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");background-repeat:no-repeat;background-position:right 8px center;padding-right:26px}
+input[list].pr-7{background-position:right 30px center;padding-right:3.3rem}
+
+/* the Companies table: starting column widths; the header can change them (and remembers the change) */
+.desk-cols{--cols:290px 118px 170px 200px 160px 105px 180px}

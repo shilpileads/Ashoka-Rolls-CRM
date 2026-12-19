@@ -1,0 +1,10 @@
+import fs from "node:fs";
+const p = process.argv[2];
+const fd = fs.openSync(p, "r");
+const buf = Buffer.alloc(60000);
+fs.readSync(fd, buf, 0, buf.length, 0);
+const t = buf.toString("latin1");
+const heads = t.split(/\nFrom \S+.*\d{4}\r?\n/).slice(0, 6);
+for (const h of heads.slice(0, 5)) console.log(h.split(/\r?\n\r?\n/)[0].split(/\r?\n/).filter((l) => /^(Delivered-To|To|From|Date|Subject|X-Gmail-Labels):/i.test(l)).map((l) => l.slice(0, 110)).join(" | "), "\n");
+fs.closeSync(fd);
+console.log("size GB:", (fs.statSync(p).size / 1e9).toFixed(2));
