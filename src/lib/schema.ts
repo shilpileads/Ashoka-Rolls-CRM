@@ -150,12 +150,20 @@ CREATE TABLE IF NOT EXISTS invoices (
   enquiry_id int NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
   invoice_no text, invoice_date date, amount double precision, pdf_url text
 );
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS settled boolean;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS open_amount double precision;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_guid text;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_source text;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_copy_url text;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS mail_msg_id text;
 CREATE TABLE IF NOT EXISTS payments (
   id serial PRIMARY KEY,
   enquiry_id int NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
   invoice_id int REFERENCES invoices(id),
   paid_on date, amount double precision, mode text, reference text
 );
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tally_guid text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tally_source text;
 
 CREATE TABLE IF NOT EXISTS documents (
   id serial PRIMARY KEY,
@@ -218,7 +226,6 @@ CREATE INDEX IF NOT EXISTS activity_enq_idx ON activity(enquiry_id);
 CREATE INDEX IF NOT EXISTS enquiries_date_idx ON enquiries(enquiry_date);
 CREATE INDEX IF NOT EXISTS enquiries_status_idx ON enquiries(status);
 CREATE INDEX IF NOT EXISTS enquiries_mgr_idx ON enquiries(sales_manager_id);
-CREATE INDEX IF NOT EXISTS clients_tally_idx ON clients(in_tally);
 
 -- Tally: which companies are in the accounting master
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS in_tally boolean NOT NULL DEFAULT false;
@@ -226,6 +233,7 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS not_a_company boolean NOT NULL DEFA
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS manual_hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS name_ok boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS clients_tally_idx ON clients(in_tally);
 -- live mail: an enquiry-looking mail waits here ('new') until someone creates the enquiry ('created') or dismisses it
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS inbox_status text;
 -- the AI/rule reading of a waiting mail: ai_verdict 'enquiry' | 'not', ai_why = a few plain words shown next to the mail
@@ -240,6 +248,9 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS lead_bucket text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_name text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_units text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_match text;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ai_verdict text;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ai_reason text;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS industry_src text;
 CREATE TABLE IF NOT EXISTS client_aliases (
   id serial PRIMARY KEY,
   client_id int NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
@@ -427,6 +438,7 @@ ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS notes text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS delivery_terms text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_terms text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ai_read_at timestamptz;
 
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS po_id int REFERENCES purchase_orders(id) ON DELETE SET NULL;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS quote_id int REFERENCES quotes(id) ON DELETE SET NULL;
@@ -561,6 +573,7 @@ ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS sent_via text;       -- e
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS sent_on date;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS source text DEFAULT 'app';
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS ai_read_at timestamptz;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS details_json text;           -- every other field of an uploaded PI (reference, tax split, payment, bank, extra fields)
 CREATE TABLE IF NOT EXISTS pi_lines (
   id serial PRIMARY KEY, pi_id int NOT NULL REFERENCES proforma_invoices(id) ON DELETE CASCADE,
