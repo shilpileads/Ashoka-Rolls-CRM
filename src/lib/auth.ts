@@ -12,8 +12,24 @@ export const ROLE_LABEL: Record<string, string> = { admin: "Admin", md: "MD", en
 
 const DATA = path.resolve(process.cwd(), "..", "data");
 const readFile = (f: string) => { try { return fs.readFileSync(path.join(DATA, f), "utf8").trim(); } catch { return ""; } };
-/** A secret kept in data/<file>, made once, the same for every part of the app that asks. */
+const ENV_SECRET: Record<string, string> = {
+  "session.secret": "SESSION_SECRET",
+  "share.key": "SHARE_KEY",
+  "setup.key": "SETUP_KEY",
+};
+
+/** Hosted secrets come from stable environment variables; local development keeps its existing data-file behavior. */
 function keep(file: string): string {
+  const envName = ENV_SECRET[file];
+  if (envName) {
+    const configured = process.env[envName]?.trim();
+    if (configured) {
+      if (configured.length < 32) throw new Error(`${envName} must contain at least 32 characters.`);
+      return configured;
+    }
+    if (process.env.NODE_ENV === "production") throw new Error(`${envName} must be configured in production.`);
+  }
+  if (process.env.NODE_ENV === "production") throw new Error(`The ${file} key is not available in production.`);
   const have = readFile(file); if (have) return have;
   const made = crypto.randomBytes(32).toString("hex");
   try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, file), made, { flag: "wx" }); } catch { /* another part made it first */ }

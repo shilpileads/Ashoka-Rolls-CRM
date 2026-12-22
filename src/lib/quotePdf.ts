@@ -6,6 +6,7 @@ import { ensureQuoteExtras } from "./quoteExtras";
 import { sentQuoteFile } from "./quoteSentFile";
 import { usdFmt } from "./currency";
 import { printLines } from "./quoteLines";
+import { storeGeneratedPdf } from "./drivePdf";
 
 const inr = (v: number) => Math.round(v).toLocaleString("en-IN");
 const fmt = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, ".");
@@ -21,7 +22,7 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
     `SELECT q.quote_no, q.revision, q.quote_date::text AS quote_date, q.attn, q.salutation, q.gst_pct::float8 AS gst_pct,
             q.validity, q.delivery, q.rate_terms, q.payment_terms, q.extra_terms, q.intro_text, q.closing_text, q.free_blocks, q.more_sales,
             u.address AS unit_address, u.gst_no AS unit_gst, u.email AS unit_email,
-            COALESCE(NULLIF(q.bill_to_name,''), c.name) AS client_name, c.city, c.state, q.bill_to_place, q.show_total, q.mfg, q.gst_terms, COALESCE(NULLIF(q.sales_name,''), m.name) AS mgr_name, COALESCE(NULLIF(q.sales_phone,''), m.phone) AS mgr_phone, (SELECT u.title FROM app_users u WHERE lower(u.name)=lower(COALESCE(NULLIF(q.sales_name,''), m.name)) LIMIT 1) AS mgr_title
+            COALESCE(NULLIF(q.bill_to_name,''), c.name) AS client_name, c.id AS client_id, c.city, c.state, q.bill_to_place, q.show_total, q.mfg, q.gst_terms, COALESCE(NULLIF(q.sales_name,''), m.name) AS mgr_name, COALESCE(NULLIF(q.sales_phone,''), m.phone) AS mgr_phone, (SELECT u.title FROM app_users u WHERE lower(u.name)=lower(COALESCE(NULLIF(q.sales_name,''), m.name)) LIMIT 1) AS mgr_title
      FROM quotes q JOIN enquiries e ON e.id=q.enquiry_id JOIN clients c ON c.id=e.client_id LEFT JOIN units u ON u.id=q.unit_id LEFT JOIN app_users m ON m.id=e.sales_manager_id WHERE q.id=$1`, [id]);
   if (!q) return null;
   const lines = await printLines(id);
@@ -218,5 +219,7 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
   const { quoteMail } = await import("./quoteMail");
   const mail = await quoteMail(id).catch(() => null);
   const named = mail?.subject.replace(/[\/:*?"<>|]+/g, "-").replace(/\s+-\s+-\s+/g, " - ").replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7E]/g, "").replace(/\s+/g, " ").trim().slice(0, 180); // a dash or accent typed in a line must not break the file name
-  return { filename: named ? `${named}.pdf` : `${safe}${Number(q.revision) > 0 ? "_Rev" + q.revision : ""}.pdf`, buffer };
+  const filename = named ? `${named}.pdf` : `${safe}${Number(q.revision) > 0 ? "_Rev" + q.revision : ""}.pdf`;
+  await storeGeneratedPdf("quote", id, Number(q.client_id), filename, buffer);
+  return { filename, buffer };
 }

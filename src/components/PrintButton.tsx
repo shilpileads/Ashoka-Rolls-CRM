@@ -1,10 +1,10 @@
 "use client";
 import { btnCls } from "@/components/ui";
 
-export default function PrintButton({ label = "Print / Save as PDF" }: { label?: string }) {
+export default function PrintButton({ label = "Print / Save as PDF", href }: { label?: string; href: string }) {
   return (
-    <button type="button" className={btnCls} onClick={() => window.print()}>
+    <a className={btnCls} href={href} target="_blank" rel="noreferrer">
       {label}
-    </button>
+    </a>
   );
 }

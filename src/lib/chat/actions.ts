@@ -220,7 +220,7 @@ export async function execute(action: string, a: A): Promise<{ text: string; und
       return { text: "Enquiry updated.", undo: { kind: "restore_enquiry", id, before }, link: `/enquiries/${id}` };
     }
     case "merge_enquiry": {
-      const u = await (async () => { await db.query("BEGIN"); try { const r = await mergeEnquiryRows(db as never, Number(a.from_enquiry_id), Number(a.into_enquiry_id)); await db.query("COMMIT"); return r; } catch (e) { await db.query("ROLLBACK"); throw e; } })();
+      const u = await db.transaction((tx) => mergeEnquiryRows(tx, Number(a.from_enquiry_id), Number(a.into_enquiry_id)));
       clearCache();
       return { text: "Merged.", undo: { kind: "merge_enquiry", u }, link: `/enquiries/${Number(a.into_enquiry_id)}` };
     }

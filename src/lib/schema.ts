@@ -1,5 +1,10 @@
-// One idempotent SQL script. Plain Postgres so it runs on PGlite (local) and Supabase (hosted) unchanged.
+// One idempotent SQL script. Plain PostgreSQL so it runs on PGlite and hosted databases unchanged.
 export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS app_schema_migrations (
+  version int PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS app_users (
   id serial PRIMARY KEY,
   name text NOT NULL,
@@ -33,6 +38,21 @@ CREATE TABLE IF NOT EXISTS clients (
   notes text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS generated_pdf_files (
+  id bigserial PRIMARY KEY,
+  entity_type text NOT NULL CHECK (entity_type IN ('quote', 'pi', 'invoice')),
+  entity_id bigint NOT NULL,
+  client_id int NOT NULL REFERENCES clients(id),
+  sha256 text NOT NULL,
+  drive_file_id text NOT NULL,
+  web_view_link text NOT NULL,
+  filename text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (entity_type, entity_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS generated_pdf_files_latest_idx
+  ON generated_pdf_files(entity_type, entity_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS contacts (
   id serial PRIMARY KEY,
@@ -257,6 +277,11 @@ CREATE TABLE IF NOT EXISTS client_aliases (
   alias text NOT NULL,
   UNIQUE (client_id, alias)
 );
+CREATE TABLE IF NOT EXISTS client_industry_ai (
+  client_id int PRIMARY KEY,
+  result jsonb NOT NULL,
+  made_at timestamptz DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS tally_suggestions (
   id serial PRIMARY KEY,
   tally_client_id int NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
@@ -471,8 +496,43 @@ ALTER TABLE quotes ADD COLUMN IF NOT EXISTS made_from text;   -- 'costing' (made
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS title text;
 CREATE TABLE IF NOT EXISTS mail_reads (gmail_msg_id text PRIMARY KEY, result jsonb NOT NULL, read_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE mail_reads ADD COLUMN IF NOT EXISTS brief jsonb;
+CREATE TABLE IF NOT EXISTS mail_ai_read (
+  thread_hex text PRIMARY KEY,
+  nmsg int NOT NULL,
+  read jsonb NOT NULL,
+  at timestamptz DEFAULT now(),
+  model text
+);
+CREATE TABLE IF NOT EXISTS mail_action_done (
+  thread_hex text NOT NULL,
+  label text NOT NULL,
+  ok boolean NOT NULL,
+  why text,
+  at timestamptz DEFAULT now(),
+  PRIMARY KEY (thread_hex, label)
+);
+ALTER TABLE mail_action_done ADD COLUMN IF NOT EXISTS msgs text;
+CREATE TABLE IF NOT EXISTS mail_block (
+  pattern text PRIMARY KEY,
+  reason text,
+  added_at timestamptz DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mail_guess_unlinked (
+  gmail_msg_id text,
+  enquiry_id int,
+  matched_by text,
+  thread_hex text,
+  at timestamptz DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mail_label_state2 (
+  thread_hex text PRIMARY KEY,
+  applied jsonb NOT NULL DEFAULT '[]',
+  manual_stage text,
+  at timestamptz DEFAULT now()
+);
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS binned_at timestamptz;
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS arrived_to text;
+ALTER TABLE emails ADD COLUMN IF NOT EXISTS ai_cat text;
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_at timestamptz;
 CREATE OR REPLACE FUNCTION enq_assigned() RETURNS trigger AS $$
 BEGIN
