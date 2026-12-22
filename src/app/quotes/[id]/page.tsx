@@ -55,6 +55,10 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
      LEFT JOIN contacts ct ON ct.id=e.contact_id LEFT JOIN app_users ab ON ab.id=q.approved_by LEFT JOIN app_users hm ON hm.id=q.handed_to
      WHERE q.id=$1`, [id]);
   if (!q) notFound();
+  const storedDrivePdf = await one<{ id: number }>(
+    "SELECT id FROM generated_pdf_files WHERE entity_type='quote' AND entity_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    [id],
+  );
   // not sent yet: the quotation page IS the editor, with the download / WhatsApp / approve / send bar on top
   if (!q.sent_at && !q.own_pdf && q.status !== "sent" && q.status !== "rejected" && q.status !== "superseded") redirect(`/enquiries/${q.enquiry_id}/quote?edit=${id}${err ? `&err=${encodeURIComponent(err)}` : ""}`);
   const lines = await query<{ line_no: number; description: string; qty: number; unit_price: number; dia: string | null; fl: string | null }>(
@@ -117,9 +121,10 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <PrintButton label="Print" />
+              <PrintButton label="Print" href={`/quotes/${q.id}/pdf`} />
               <a className={btnGhost} href={`/quotes/${q.id}/pdf`} target="_blank">PDF</a>
               <a className={btnGhost} href={`/quotes/${q.id}/pdf?dl=1`} download title="Saves the quotation PDF to your computer">Download PDF</a>
+              {storedDrivePdf && <a className={btnGhost} href={`/api/generated-pdf/quote/${q.id}`} target="_blank" rel="noreferrer">Stored PDF</a>}
               {unsentApp
                 ? <Link className={btnGhost} title="Not sent yet: change anything in it, same number" href={`/enquiries/${q.enquiry_id}/quote?edit=${q.id}`}>Edit quotation</Link>
                 : null}
