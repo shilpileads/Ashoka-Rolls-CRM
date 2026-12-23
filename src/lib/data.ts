@@ -37,7 +37,7 @@ type EnqOpts = { bucket?: Many; journey?: string; q?: string; stage?: string; ty
 function buildEnqWhere(opts: EnqOpts) {
   const w: string[] = [];
   const p: unknown[] = [];
-  if (opts.q) { p.push(`%${opts.q}%`); w.push(`(c.name ILIKE $${p.length} OR EXISTS (SELECT 1 FROM client_aliases ca WHERE ca.client_id=c.id AND ca.alias ILIKE $${p.length}) OR e.enquiry_no ILIKE $${p.length} OR e.ref ILIKE $${p.length} OR e.subject ILIKE $${p.length})`); }
+  if (opts.q) { p.push(`%${opts.q}%`); w.push(`(name_match(c.name, $${p.length}) OR EXISTS (SELECT 1 FROM client_aliases ca WHERE ca.client_id=c.id AND name_match(ca.alias, $${p.length})) OR e.enquiry_no ILIKE $${p.length} OR e.ref ILIKE $${p.length} OR e.subject ILIKE $${p.length})`); }
   if (opts.stage) { p.push(opts.stage); w.push(`e.stage = $${p.length}`); }
   if (opts.journey && JOURNEY_SQL[opts.journey]) w.push(JOURNEY_SQL[opts.journey]);
   if (asList(opts.bucket).length) { p.push(asList(opts.bucket)); w.push(`(NOT c.in_tally AND ${LEAD_BUCKET_SQL} = ANY($${p.length}::text[]))`); }

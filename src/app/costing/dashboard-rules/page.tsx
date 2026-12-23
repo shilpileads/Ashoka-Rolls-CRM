@@ -66,7 +66,7 @@ const STEPS: Step[] = [
     "Shaft OD: from the enquiry or drawing, else the last 2 digits of the bearing number × 6.5. Weight: OD × OD × 3.14 × 7.8 × length / 4,000,000. Rate by the shaft metal.",
     "A Cast iron pipe takes flanges, so no shaft is costed.",
   ] },
-  { n: "7", title: "Margin", points: ["40% of (pipe + hub/gudgeons or flange + shaft), unless changed."] },
+  { n: "7", title: "Value addition", points: ["40% of (pipe + hub/gudgeons or flange + shaft), unless changed."] },
   { n: "8", title: "Coating", points: ["Finished dia × face length × coating rate / 100. The rate is the rate card's Std (or Min), or typed."] },
   { n: "9", title: "Machining", points: ["The machining table, next size up of finished dia. Above the largest size in the table (1200), the largest size's cost is used."] },
   { n: "10", title: "Sleeve and other charges", points: ["Typed. If “other” is described but has no price, the total stays NA."] },
@@ -165,12 +165,12 @@ export default async function DashboardRules() {
           { t: "Shaft weight", d: "OD × OD × 3.14 × 7.8 × shaft length / 4,000,000.", tag: "typed" },
           { t: "Shaft rate", d: "By the shaft OD: below 220 mm Rs 80; 220 mm and above Rs 95. A rate typed on the sheet wins.", tag: "typed" },
         ]} />
-        <Section n="6" title="Margin, coating, machining, other" rules={[
-          { t: "Margin", d: `${NEW_ROLL_MARGIN}% of (pipe + hub/gudgeons or flange + shaft), unless changed. A flange roller has no shaft in it.`, tag: "typed" },
+        <Section n="6" title="Value addition, coating, machining, other" rules={[
+          { t: "Value addition", d: `${NEW_ROLL_MARGIN}% of (pipe + hub/gudgeons or flange + shaft), unless changed. A flange roller has no shaft in it.`, tag: "typed" },
           { t: "Coating cost", d: "Finished dia × face length × coating rate / 100. The rate is the rate card's Std (or Min); type your own to override.", tag: "typed" },
           { t: "Machining", d: `Machining table, next size up of finished dia (up to 150 uses 150; above ${mach[mach.length - 1]?.upTo ?? 1200} the largest size's cost is used).` },
           { t: "Sleeve, other charges", d: "Typed. If “other” is described but has no price, the total stays NA.", tag: "typed" },
-          { t: "Total", d: "Pipe + hub/gudgeons or flange + shaft + margin + coating + machining + sleeve + other. NA if any part is NA." },
+          { t: "Total", d: "Pipe + hub/gudgeons or flange + shaft + value addition + coating + machining + sleeve + other. NA if any part is NA." },
         ]} />
       </div>
 

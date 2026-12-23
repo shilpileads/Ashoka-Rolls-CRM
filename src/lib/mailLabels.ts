@@ -124,7 +124,7 @@ async function labelledMessages(token: string, labelId: string): Promise<Map<str
 }
 /** What to do for one labelled thread: "new" = never handled, "again" = handled before but a mail has been moved in since, "skip" = nothing new. A record made before this existed is only remembered, never repeated. */
 async function labelWork(label: string, t: string, now: Set<string> | undefined): Promise<"new" | "again" | "skip"> {
-  const row = (await query<{ msgs: string | null }>("SELECT msgs FROM mail_action_done WHERE thread_hex=$1 AND label=$2 AND ok", [t, label]))[0];
+  const row = (await query<{ msgs: string | null }>("SELECT msgs FROM mail_action_done WHERE thread_hex=$1 AND label=$2", [t, label]))[0]; // a failed try is remembered too: it is not tried again until a new mail is in the thread, or the label is put on again
   if (!row) return "new";
   const cur = [...(now ?? [])];
   if (row.msgs === null) { await run("UPDATE mail_action_done SET msgs=$3 WHERE thread_hex=$1 AND label=$2", [t, label, cur.join(",")]); return "skip"; }
@@ -460,8 +460,10 @@ async function readInstructions(token: string, ids: Ids): Promise<{ archived: nu
         if (notFiledId) await gmail(token, `/threads/${t}/modify`, { method: "POST", body: JSON.stringify({ removeLabelIds: [notFiledId] }) });
         created++;
       } else {
-        // nothing was filed: it goes back to the inbox with a chip saying why, and the label comes off so it can be tried again
-        await gmail(token, `/threads/${t}/modify`, { method: "POST", body: JSON.stringify({ removeLabelIds: [lid], addLabelIds: ["INBOX", ...(notFiledId ? [notFiledId] : [])] }) });
+        // nothing was filed: the person's label and the place they put the mail stay as they are (never back to the inbox); only the "Which enquiry?" chip is added
+        if (res.why === "the app has not read this mail yet") continue; // tried again on the next check
+        if (notFiledId) await gmail(token, `/threads/${t}/modify`, { method: "POST", body: JSON.stringify({ addLabelIds: [notFiledId] }) });
+        await run("INSERT INTO mail_action_done (thread_hex, label, ok, why, msgs) VALUES ($1,$2,false,$3,$4) ON CONFLICT (thread_hex, label) DO UPDATE SET ok=false, why=$3, at=now(), msgs=$4", [t, name, res.why ?? null, [...(aMsgs?.get(t) ?? [])].join(",")]);
         failed++;
       }
     }

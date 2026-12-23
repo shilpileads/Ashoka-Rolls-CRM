@@ -771,4 +771,15 @@ ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_hash text;
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS must_change boolean NOT NULL DEFAULT false;
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_login timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS app_users_username ON app_users (lower(username)) WHERE username IS NOT NULL;
+
+-- company names are found whatever the dots, spaces, dashes or '&' (mp board finds M.P BOARD AND PAPER MILL)
+CREATE OR REPLACE FUNCTION name_match(hay text, q text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $fn$
+  SELECT COALESCE(hay ILIKE q, false)
+      OR COALESCE(replace(hay,'.','') ILIKE q, false)
+      OR (length(x.cq) >= 4 AND x.ch LIKE '%' || x.cq || '%')
+      OR (btrim(coalesce(q,''),'% ') ~* '^[a-z]( [a-z])+$' AND x.ch LIKE x.cq || '%')
+  FROM (SELECT regexp_replace(replace(lower(coalesce(q,'')),'&','and'),'[^a-z0-9]+','','g') AS cq,
+               regexp_replace(replace(lower(coalesce(hay,'')),'&','and'),'[^a-z0-9]+','','g') AS ch) x
+$fn$;
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS mail_note text;
 `;

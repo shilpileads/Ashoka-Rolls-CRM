@@ -23,7 +23,7 @@ async function dataset(what: string, sp: URLSearchParams): Promise<{ title: stri
     if (ld === "check") w.push("(NOT c.in_tally AND c.not_a_company)");
     if (ld === "new") w.push("(NOT c.in_tally AND NOT c.not_a_company AND c.id NOT IN (SELECT candidate_client_id FROM tally_suggestions WHERE status='pending'))");
     if (ld === "match") w.push("(NOT c.in_tally AND c.id IN (SELECT candidate_client_id FROM tally_suggestions WHERE status='pending'))");
-    if (sp.get("q")) add("c.name ILIKE $$", `%${sp.get("q")}%`);
+    if (sp.get("q")) add("name_match(c.name, $$)", `%${sp.get("q")}%`);
     const rows = await query<Row>(
       `SELECT c.name AS "Client", c.client_code AS "Client ID", c.customer_type AS "Customer type", c.market_type AS "Market", c.serviced_from AS "Serviced from",
               c.segment AS "Segment", c.address AS "Address", c.city AS "City", c.state AS "State", c.industry AS "Industry",
@@ -114,7 +114,7 @@ async function dataset(what: string, sp: URLSearchParams): Promise<{ title: stri
   if (sp.get("status")) add("e.status = $$", sp.get("status"));
   if (sp.get("from")) add("e.enquiry_date >= $$::date", sp.get("from"));
   if (sp.get("to")) add("e.enquiry_date <= $$::date", sp.get("to"));
-  if (sp.get("q")) add("(c.name ILIKE $$ OR e.enquiry_no ILIKE $$ OR e.subject ILIKE $$)", `%${sp.get("q")}%`);
+  if (sp.get("q")) add("(name_match(c.name, $$) OR e.enquiry_no ILIKE $$ OR e.subject ILIKE $$)", `%${sp.get("q")}%`);
   const rows = await query<Row>(
     `SELECT c.name AS "Client", c.client_code AS "Client ID", c.customer_type AS "Customer type", c.market_type AS "Market", c.serviced_from AS "Serviced from",
             e.enquiry_no AS "Enquiry no.", e.enquiry_date::text AS "Enquiry date", e.enquiry_type AS "Enquiry type", e.jobwork_types AS "Jobwork type",

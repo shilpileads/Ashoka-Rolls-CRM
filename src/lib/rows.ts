@@ -5,6 +5,7 @@ import { cached, keyOf } from "./cache";
 import { LEAD_BUCKET_SQL } from "./journey";
 
 export interface ERow {
+  roll_types: string[] | null; // every roller name on the enquiry, for the dashboard's roll filter
   id: number; ref: string | null; client_id: number; company: string; in_tally: boolean; industry: string | null; loc: string | null; mkt: string | null;
   typ: string; jw: string | null; d: string | null; status: string; stage: string; nf: string | null;
   manager: string | null; mid: number | null; manager2: string | null; mid2: number | null; bucket: string; has_quote: boolean; qv: number | null; subject: string | null;
@@ -98,7 +99,7 @@ async function _rows(from: string | null, to: string | null, only?: "withmgr", l
   if (ids) { p.push(ids); w.push(`e.id = ANY($${p.length}::int[])`); }
   // everything waiting with a manager, whatever month it came in
   if (only === "withmgr") w.push("e.status='open' AND NOT e.dormant AND NOT EXISTS (SELECT 1 FROM quotes s WHERE s.enquiry_id=e.id AND NOT s.is_test AND (s.sent_at IS NOT NULL OR s.status='sent')) AND (e.with_mgr OR EXISTS (SELECT 1 FROM quotes h WHERE h.enquiry_id=e.id AND NOT h.is_test AND h.status='with_manager'))");
-  let sql = `SELECT e.id, e.client_ref AS ref, e.client_id, c.name AS company, c.in_tally, c.industry, c.serviced_from AS loc, c.market_type AS mkt,
+  let sql = `SELECT e.id, (SELECT array_agg(DISTINCT r.roll_type) FILTER (WHERE COALESCE(r.roll_type,'')<>'') FROM enquiry_rolls r WHERE r.enquiry_id=e.id) AS roll_types, e.client_ref AS ref, e.client_id, c.name AS company, c.in_tally, c.industry, c.serviced_from AS loc, c.market_type AS mkt,
             e.enquiry_type AS typ, e.jobwork_types AS jw, e.enquiry_date::text AS d, e.status, e.stage, e.next_followup::text AS nf,
             u.name AS manager, e.sales_manager_id AS mid, u2.name AS manager2, e.second_manager_id AS mid2, ${LEAD_BUCKET_SQL} AS bucket,
             EXISTS (SELECT 1 FROM quotes q WHERE q.enquiry_id=e.id) AS has_quote,
@@ -180,6 +181,8 @@ export const enquiryRows = (from: string | null, to: string | null, only?: "with
 export const enquiryDetail = (ids: number[]) => (ids.length ? cached("edetail:" + keyOf(ids), 180_000, () => _rows(null, null, undefined, false, ids)) : Promise.resolve([] as ERow[]));   // the heavy per-row detail is remembered for a few minutes (every write clears it)
 
 export interface RowFilter {
+  /** roller names (the dashboard's roll drop-down): an enquiry passes if any of its rollers is one of these */
+  roll?: string[];
   /** column filters of the tracker header, tokens like "quote:sent", "challan:no", "po:yes", "pi:yes" (one group = any of its tokens) */
   step?: string[];
   mode: "in" | "out" | "all"; location: string[]; market: string[]; industry: string[]; type: string[]; jw: string[]; manager: string[]; bucket: string[]; client: string[]; age: string[]; source: string[]; asg: string[];
@@ -201,6 +204,7 @@ export function passes(r: ERow, f: RowFilter, skip: keyof RowFilter | "" = ""): 
   if (skip !== "location" && f.location.length && !(r.in_tally && r.loc && f.location.includes(r.loc))) return false;
   if (skip !== "market" && f.market.length && !(r.mkt && f.market.includes(r.mkt))) return false;
   if (skip !== "industry" && f.industry.length && !(r.industry && f.industry.includes(r.industry))) return false;
+  if (skip !== "roll" && f.roll?.length && !(r.roll_types ?? []).some((t) => f.roll!.includes(t))) return false;
   if (skip !== "type" && f.type.length && !f.type.includes(r.typ)) return false;
   if (skip !== "jw" && f.jw.length && !f.jw.some((k) => (k === "Unspecified" ? r.typ === "jobwork" && !(r.jw ?? "").trim() : (r.jw ?? "").toLowerCase().includes(k.toLowerCase())))) return false;
   if (skip !== "manager" && f.manager.length && !f.manager.some((x) => (x === "none" ? r.mid === null : r.mid !== null && String(r.mid) === x))) return false;

@@ -12,9 +12,9 @@ const withEmail = (v: string, e: string) => (has(v, e) ? v : [...split(v), e].jo
  * To and Cc for the quotation mail: type any addresses, or press To / Cc beside any contact of the company (a contact with two emails has a line for each).
  * A contact added from the box under it lands in To straight away.
  */
-export default function MailRecipients({ people, defaultTo }: { people: P[]; defaultTo: string }) {
+export default function MailRecipients({ people, defaultTo, defaultCc = "" }: { people: P[]; defaultTo: string; defaultCc?: string }) {
   const [to, setTo] = useState(defaultTo);
-  const [cc, setCc] = useState("");
+  const [cc, setCc] = useState(defaultCc);
   useEffect(() => {
     const f = (e: Event) => { const em = String((e as CustomEvent).detail?.email ?? ""); if (em) setTo((t) => withEmail(t, em)); };
     window.addEventListener("mail-add-to", f);

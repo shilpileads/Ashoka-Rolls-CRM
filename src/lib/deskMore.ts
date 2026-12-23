@@ -50,7 +50,7 @@ export async function deskChallans(f: DF): Promise<ChallanRow[]> {
   if (f.to) { p.push(f.to); w.push(`COALESCE(jc.challan_in_date, jc.received_on) <= $${p.length}::date`); }
   for (const word of f.q.split(/\s+/).filter(Boolean).slice(0, 5)) {
     p.push(`%${word.replace(/[%_\\]/g, "")}%`); const n = `$${p.length}`;
-    w.push(`(c.name ILIKE ${n} OR jc.party_name ILIKE ${n} OR jc.challan_in_no ILIKE ${n} OR jc.job_no ILIKE ${n} OR jc.po_ref ILIKE ${n} OR EXISTS (SELECT 1 FROM jobcard_rollers x WHERE x.jobcard_id=jc.id AND (x.roll_name ILIKE ${n} OR x.roller_job_no ILIKE ${n} OR x.job_work ILIKE ${n})))`);
+    w.push(`(name_match(c.name, ${n}) OR name_match(jc.party_name, ${n}) OR jc.challan_in_no ILIKE ${n} OR jc.job_no ILIKE ${n} OR jc.po_ref ILIKE ${n} OR EXISTS (SELECT 1 FROM jobcard_rollers x WHERE x.jobcard_id=jc.id AND (x.roll_name ILIKE ${n} OR x.roller_job_no ILIKE ${n} OR x.job_work ILIKE ${n})))`);
   }
   p.push(f.n + 1);
   return query<ChallanRow>(
@@ -105,7 +105,7 @@ export async function deskDispatch(f: DF): Promise<DispRow[]> {
   if (f.company != null) { p.push(f.company); w.push(`d.client_id=$${p.length}`); }
   if (f.from) { p.push(f.from); w.push(`d.out_date >= $${p.length}::date`); }
   if (f.to) { p.push(f.to); w.push(`d.out_date <= $${p.length}::date`); }
-  for (const word of f.q.split(/\s+/).filter(Boolean).slice(0, 5)) { p.push(`%${word.replace(/[%_\\]/g, "")}%`); w.push(`(c.name ILIKE $${p.length} OR d.challan_out_no ILIKE $${p.length} OR d.invoice_no ILIKE $${p.length} OR d.remarks ILIKE $${p.length})`); }
+  for (const word of f.q.split(/\s+/).filter(Boolean).slice(0, 5)) { p.push(`%${word.replace(/[%_\\]/g, "")}%`); w.push(`(name_match(c.name, $${p.length}) OR d.challan_out_no ILIKE $${p.length} OR d.invoice_no ILIKE $${p.length} OR d.remarks ILIKE $${p.length})`); }
   p.push(f.n + 1);
   return query<DispRow>(
     `SELECT d.id, d.challan_out_no AS challan, d.out_date::text AS d, d.invoice_no, d.remarks, (SELECT count(*)::int FROM jw_dispatch_lines l WHERE l.dispatch_id=d.id) AS n, c.name AS company, d.client_id

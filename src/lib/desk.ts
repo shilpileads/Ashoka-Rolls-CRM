@@ -41,7 +41,7 @@ export function wordClauses(q: string, params: unknown[], extra?: string): strin
     const w = /^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(w0) ? w0.replace(/,/g, "") : w0;   // an amount typed as 12,81,480 is searched as 1281480
     params.push(`%${w.replace(/[%_\\]/g, "")}%`);
     const p = `$${params.length}`;
-    out.push(`(c.name ILIKE ${p} OR e.subject ILIKE ${p} OR ${WORK_SQL} ILIKE ${p}
+    out.push(`(name_match(c.name, ${p}) OR e.subject ILIKE ${p} OR ${WORK_SQL} ILIKE ${p}
       OR EXISTS (SELECT 1 FROM enquiry_rolls r WHERE r.enquiry_id=e.id AND (r.roll_type ILIKE ${p} OR r.coating ILIKE ${p} OR r.our_coating ILIKE ${p} OR r.drawing_no ILIKE ${p} OR ((round(COALESCE(r.dia,0))::int)::text || 'x' || (round(COALESCE(r.fl,0))::int)::text) ILIKE ${p}))
       OR EXISTS (SELECT 1 FROM quotes q2 WHERE q2.enquiry_id=e.id AND NOT q2.is_test AND q2.quote_no ILIKE ${p})
       OR EXISTS (SELECT 1 FROM proforma_invoices p2 WHERE p2.enquiry_id=e.id AND p2.pi_no ILIKE ${p})${extra ? ` OR ${extra.replace(/\$P/g, p)}` : ""})`);
@@ -170,7 +170,7 @@ export async function deskCompanies(f: DF, orders = ""): Promise<CoRow[]> {
     // the smart match (typos, initials, aliases, contact people, GST) widens the plain word match
     const ids = (await fuzzyCompanies(f.q, 60)).map((h) => h.id);
     const ws: string[] = [];
-    for (const word of f.q.split(/\s+/).filter(Boolean).slice(0, 5)) { p.push(`%${word.replace(/[%_\\]/g, "")}%`); ws.push(`(c.name ILIKE $${p.length} OR c.city ILIKE $${p.length})`); }
+    for (const word of f.q.split(/\s+/).filter(Boolean).slice(0, 5)) { p.push(`%${word.replace(/[%_\\]/g, "")}%`); ws.push(`(name_match(c.name, $${p.length}) OR c.city ILIKE $${p.length})`); }
     p.push(ids);
     w.push(`((${ws.join(" AND ") || "false"}) OR c.id = ANY($${p.length}::int[]))`);
   }

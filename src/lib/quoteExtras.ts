@@ -13,6 +13,7 @@ export function ensureQuoteExtras(): Promise<unknown> {
     await run("ALTER TABLE quotes ADD COLUMN IF NOT EXISTS currency text");       // 'USD', or empty for rupees
     await run("ALTER TABLE quotes ADD COLUMN IF NOT EXISTS fx_rate numeric");     // rupees for 1 USD
     await run("ALTER TABLE quote_lines ADD COLUMN IF NOT EXISTS fx_price numeric"); // the price each in USD
+    await run("ALTER TABLE quotes ADD COLUMN IF NOT EXISTS mail_note text");      // the whole text the "email to the client" draft starts with, when it has to differ from the usual one
   })().catch((e) => { ready = null; throw e; }));
 }
 

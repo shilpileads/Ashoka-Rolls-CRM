@@ -19,7 +19,7 @@ export default async function Contacts({ searchParams }: { searchParams: SP }) {
   const missing = first(sp.missing); // phone | email | designation | name
   const where: string[] = [];
   const p: unknown[] = [];
-  if (q) { p.push(`%${q}%`); where.push(`(ct.name ILIKE $${p.length} OR ct.email ILIKE $${p.length} OR ct.email2 ILIKE $${p.length} OR c.name ILIKE $${p.length} OR ct.designation ILIKE $${p.length} OR ct.phone ILIKE $${p.length} OR ct.phone2 ILIKE $${p.length} OR c.city ILIKE $${p.length})`); }
+  if (q) { p.push(`%${q}%`); where.push(`(ct.name ILIKE $${p.length} OR ct.email ILIKE $${p.length} OR ct.email2 ILIKE $${p.length} OR name_match(c.name, $${p.length}) OR ct.designation ILIKE $${p.length} OR ct.phone ILIKE $${p.length} OR ct.phone2 ILIKE $${p.length} OR c.city ILIKE $${p.length})`); }
   if (missing === "phone") where.push("(COALESCE(ct.phone,'')='' AND COALESCE(ct.phone2,'')='')");
   if (missing === "email") where.push("(COALESCE(ct.email,'')='' AND COALESCE(ct.email2,'')='')");
   if (missing === "designation") where.push("COALESCE(ct.designation,'')=''");

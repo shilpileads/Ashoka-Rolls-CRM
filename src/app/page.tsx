@@ -43,6 +43,7 @@ import { query } from "@/lib/db";
 import { ACT_BTN, SEE_LINK, Doc, Dot, type DotState, FileLink, Mail, MailLink, Miss, More, OPEN_BTN, Stamp } from "@/components/TrackerBits";
 import { docHref } from "@/lib/files";
 import WordQuoteButton from "@/components/WordQuoteButton";
+import RollSelect from "@/components/RollSelect";
 import { AGE_BUCKETS, ageKey, enquiryDetail, flagsOf, enquiryRows, J_LABEL, OPEN_STATES, passes, srcKey, stageDetail, stateOf, type ERow, type JState, type RowFilter } from "@/lib/rows";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -99,7 +100,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const period = resolvePeriod(months.length ? "ms" : first(sp.period), new Date(), { from: first(sp.pf), to: first(sp.pt), months });
   const mode: "in" | "out" | "all" = first(sp.tally) === "out" ? "out" : first(sp.tally) === "all" ? "all" : "in";
   const rf: RowFilter = {
-    mode, location: many(sp.location), market: many(sp.market), industry: many(sp.industry), type: many(sp.type), jw: many(sp.jw),
+    mode, location: many(sp.location), market: many(sp.market), industry: many(sp.industry), type: many(sp.type), jw: many(sp.jw), roll: many(sp.roll),
     manager: many(sp.manager), bucket: many(sp.bucket), client: many(sp.client), age: many(sp.age), source: many(sp.source), asg: many(sp.asg),
     step: (first(sp.step) ?? "").split(",").filter((x) => x.includes(":")),
   };
@@ -612,6 +613,26 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
             );
           })()}
 
+      {oneCompany && !act && !emb ? (() => {
+        // a company is picked: two quick controls, the kind of order and the roller name (nothing else is added to the page)
+        const href = (set: Record<string, string | null>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(sp)) { if (k in set) continue; for (const x of many(v)) u.append(k, x); } for (const [k, v] of Object.entries(set)) if (v) u.set(k, v); return "/?" + u.toString(); };
+        const kinds = [["new_roll", "New roll"], ["jobwork", "Jobwork"]] as const;
+        const kindN = (k: string) => all.filter((r) => passes(r, rf, "type") && r.typ === k).length;
+        const rollN = new Map<string, number>();
+        for (const r of all) if (passes(r, rf, "roll")) for (const t of r.roll_types ?? []) rollN.set(t, (rollN.get(t) ?? 0) + 1);
+        const rolls = [...rollN.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const curType = rf.type.length === 1 ? rf.type[0] : "", curRoll = rf.roll?.length === 1 ? rf.roll[0] : "";
+        if (!rolls.length && !kinds.some(([k]) => kindN(k))) return null;
+        const pill = (on: boolean) => `rounded-full border px-3 py-1 text-[12px] font-semibold ${on ? "border-black bg-black text-white" : "border-stone-400 bg-white text-stone-900 hover:border-black"}`;
+        return (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <Link href={href({ type: null })} scroll={false} className={pill(!curType)}>All orders</Link>
+            {kinds.map(([k, l]) => <Link key={k} href={href({ type: curType === k ? null : k })} scroll={false} className={pill(curType === k)}>{l} <span className="opacity-70">{kindN(k)}</span></Link>)}
+            {rolls.length > 1 || curRoll ? <span className="ml-2"><RollSelect value={curRoll} options={[{ v: "", label: "All rolls", href: href({ roll: null }) }, ...rolls.map(([t, n]) => ({ v: t, label: `${t} (${n})`, href: href({ roll: t }) }))]} /></span> : null}
+          </div>
+        );
+      })() : null}
+
       {chips.length > 0 && !emb && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border-2 border-black bg-amber-100 px-3 py-2 text-[13px] text-black">
           <span className="font-bold">Filters on:</span>
@@ -761,7 +782,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
                             );
                           })()}
                         {trails.get(r.id) ? <div className="absolute inset-x-1.5 bottom-1.5 line-clamp-3 border-t border-stone-300 pt-1 text-[10px] font-normal leading-snug text-black"><b>Source:</b> {trails.get(r.id)!.cols.enq}</div> : null}</Td></td>
-<td className={`${bd} relative pb-[6.4rem] w-[16.5rem] min-w-[16.5rem] max-w-[16.5rem] border-l border-stone-200 ${hlk(r.id, "q")}`}>{dot()}<Td>
+<td className={`${bd} relative pb-[9.6rem] w-[16.5rem] min-w-[16.5rem] max-w-[16.5rem] border-l border-stone-200 ${hlk(r.id, "q")}`}>{dot()}<Td>
                           <div className="space-y-2 whitespace-nowrap">
                             {r.quotes_all.map((x) => {
                               const unsent = !x.sent_at;

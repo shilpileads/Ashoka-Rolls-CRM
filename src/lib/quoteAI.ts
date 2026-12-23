@@ -21,7 +21,7 @@ export interface QuoteSpec {
   company: string; city: string | null; state: string | null; attn: string | null;
   date: string | null; series: string | null; number: number | null; unit: "ghaziabad" | "ahmedabad" | null; gst: number | null;
   validity: string | null; delivery: string | null; rate: string | null; payment: string | null; extra: string | null;
-  show_total: boolean | null; sales?: string | null; lines: SpecLine[]; notes: string[];
+  show_total: boolean | null; sales?: string | null; mfg?: string[] | null; lines: SpecLine[]; notes: string[];
 }
 
 interface RateRow { id: number; work_type: string; roll_type: string; coating: string | null; min_rate: string; std_rate: string }
@@ -48,7 +48,7 @@ async function ask(prompt: string): Promise<QuoteSpec> {
 }
 
 const SCHEMA = `{"company":string,"city":string|null,"state":string|null,"attn":string|null,"date":"YYYY-MM-DD"|null,"series":string|null,"number":number|null,"unit":"ghaziabad"|"ahmedabad"|null,"gst":number|null,
- "validity":string|null,"delivery":string|null,"rate":string|null,"payment":string|null,"extra":string|null,"show_total":boolean|null,"sales":string|null,
+ "validity":string|null,"delivery":string|null,"rate":string|null,"payment":string|null,"extra":string|null,"show_total":boolean|null,"sales":string|null,"mfg":string[]|null,
  "lines":[{"work":"Recoating"|"Grinding"|"Repair"|"New roll"|"Other","roller":string|null,"display":string|null,"coating":string|null,"dia":number|null,"fl":number|null,"qty":number,"rate":number|"min"|"std"|null,"price":number|null,"description":string|null}],
  "notes":[string]}`;
 
@@ -71,6 +71,8 @@ Rules:
 - "dia" and "fl" are millimetres ("600 x 3180" is dia 600, face length 3180). "bottom same dimensions" copies the size.
 - "rate" is Rs per sq cm: a number if the user gives one ("take 8 rs per sq cm"), "min" if they say minimum, otherwise "std". "price" is only for a fixed price each that the user states (or for New roll / Other lines). "description" is only for New roll / Other lines.
 - Terms ("validity","delivery","rate","payment","extra") only if the user states them; copy their wording ("20 days from receipt of rollers" -> "20 Days from receipt of rollers"). Otherwise null. "gst": percent if stated else null.
+- "mfg": the "Manufacturing & Design Concept" points of a new roll (for example ["Manufactured with M.S. Pipe","Fitted with EN-8 Journals","Fitted with C.I. Gudgeons","Dynamically Balancing As Required"]), one string per point, ONLY when the user or the file gives them; else null. Never repeat these points inside a line's "description".
+- A line's "description" for New roll / Other lines is what prints under Particulars: one short line per fact, separated by \n: the job title, then "Complete To Size : Ø250 mm x 1300 mm" when a size is given, then e.g. "Shell Thickness : 16 mm", "Hardness : 90° Shore A". Always keep the roller size in "dia" and "fl" too.
 - "show_total": true only if the user asks for a total, else null. "sales": the sales person named (P.R. Sinha, Manoj Gupta...), else null.
 - "notes": ONLY real doubts the user must settle (which coating when the card has several, a missing size or price, an unclear company). Never mention terms, GST, validity or payment (the system fills the usual wording), never restate what the user said, never ask for confirmation of things stated clearly. Usually the list is empty.
 - Each line may also carry roll details: "od" (pipe outer dia, mm), "thk" (pipe wall thickness, mm), "bearing_no", "bearing_centre" (mm). Keep the ones already in the current spec. Set one only when the user gives the figure, for the roll(s) they name (all rolls if they say "all" or name none). If they ask to add or change one of these but give no figure, do NOT invent it: leave it as it is and add a note asking for the figure for each roll.
@@ -199,13 +201,26 @@ function buildLines(spec: QuoteSpec, rows: RateRow[]): Built {
       return;
     }
     if (l.price) {
-      out.push({ description: l.description || name, qty, unit_price: l.price, costing: { mode: "custom", direct: l.price }, roll: l });
+      let d = l.description || name;
+      // the roller size always prints: if the typed description does not already carry it, it is added under the title
+      if (l.dia && l.fl && !/(complete\s+to\s+size|\d{2,4}\s*(mm)?\s*[xX×]\s*\d{3,5})/i.test(d)) { const [first, ...rest] = d.split("\n"); d = [first, `Complete To Size : Ø${l.dia} mm x ${l.fl} mm`, ...rest].join("\n"); }
+      out.push({ description: d, qty, unit_price: l.price, costing: { mode: "custom", direct: l.price }, roll: l });
       return;
     }
     notes.push(`Line ${n} (${name}) is missing ${l.dia && l.fl ? "a rate or price" : "a size"}, so it is left at ₹0. Tell me and I will fix it.`);
     out.push({ description: l.description || `${l.work === "Grinding" ? "Grinding" : "Re-Coating"} of ${name}`, qty, unit_price: 0, costing: { mode: "custom", direct: 0 }, roll: l });
   });
   return { lines: out, notes };
+}
+
+/** Points the quotation file carries beyond its lines: the Mfg & Design Concept list, and who signs it (name and phone from the app's own people). */
+async function applyExtras(id: number, spec: QuoteSpec): Promise<void> {
+  if (Array.isArray(spec.mfg)) await run("UPDATE quotes SET mfg=$2::jsonb WHERE id=$1", [id, JSON.stringify(spec.mfg.map((x) => String(x).trim()).filter(Boolean))]);
+  if (spec.sales) {
+    const key = spec.sales.toLowerCase().replace(/[^a-z]/g, "");
+    const u = key.length >= 4 ? await one<{ name: string; phone: string | null }>("SELECT name, phone FROM app_users WHERE regexp_replace(lower(name),'[^a-z]','','g') = $1 AND active IS NOT FALSE LIMIT 1", [key]).catch(() => null) : null;
+    if (u) await run("UPDATE quotes SET sales_name=$2, sales_phone=$3 WHERE id=$1", [id, u.name, u.phone]);
+  }
 }
 
 async function termsFor(spec: QuoteSpec, recoat: boolean, unitName: string) {
@@ -316,6 +331,7 @@ export async function makeQuote(spec: QuoteSpec, userId: number | null, forEnqui
     `INSERT INTO quotes (quote_no, enquiry_id, revision, quote_date, unit_id, attn, salutation, status, subtotal, gst_pct, validity, delivery, rate_terms, payment_terms, extra_terms, created_by, bill_to_name, bill_to_place, show_total, spec, ai_notes)
      VALUES ($1,$2,0,$3::date,$4,$5,'Dear Sir,','draft',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
     [quoteNo, enquiryId, iso(when), unitId, spec.attn, subtotal, spec.gst ?? 18, t.validity, t.delivery, t.rate_terms, t.payment_terms, t.extra_terms, userId, billTo, place, !!spec.show_total, JSON.stringify(spec), notes.length ? notes.join("\n") : null]);
+  await applyExtras(q!.id, spec);
   let i = 0;
   for (const l of built.lines) {
     await run("INSERT INTO quote_lines (quote_id,line_no,roll_id,description,qty,unit_price,costing) VALUES ($1,$2,$3,$4,$5,$6,$7)", [q!.id, i + 1, rollIds[i], l.description, l.qty, l.unit_price, JSON.stringify(l.costing)]);
@@ -371,6 +387,7 @@ export async function updateQuote(id: number, spec: QuoteSpec): Promise<Made> {
        approved_at=CASE WHEN status IN ('approved','with_manager','pending_approval') THEN NULL ELSE approved_at END,
        approved_by=CASE WHEN status IN ('approved','with_manager','pending_approval') THEN NULL ELSE approved_by END WHERE id=$1`,
     [id, spec.attn, subtotal, spec.gst ?? 18, t.validity, t.delivery, t.rate_terms, t.payment_terms, t.extra_terms, !!spec.show_total, JSON.stringify(spec), notes.length ? notes.join("\n") : null, unitId, date, place]);
+  await applyExtras(id, spec);
   await run("DELETE FROM quote_lines WHERE quote_id=$1", [id]);
   let i = 0;
   for (const l of built.lines) { await run("INSERT INTO quote_lines (quote_id,line_no,description,qty,unit_price,costing) VALUES ($1,$2,$3,$4,$5,$6)", [id, ++i, l.description, l.qty, l.unit_price, JSON.stringify(l.costing)]); }

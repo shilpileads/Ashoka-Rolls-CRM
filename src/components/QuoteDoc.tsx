@@ -689,6 +689,10 @@ export default function QuoteDoc(p: DocProps) {
       ) : null}
       <div><button name="then" value="pdf" className="w-full rounded-md bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">{p.editId ? "Save changes" : "Save quotation"}</button></div>
 
+      <label className="block rounded-lg border-2 border-violet-300 bg-violet-50/60 px-3 py-2">
+        <span className="text-[13px] font-bold text-violet-950">How this price was arrived at <span className="font-semibold text-violet-800">(internal note: never printed, never sent to the client, shown whenever you open the quotation)</span></span>
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} placeholder="e.g. Mohit's price 11,000 + our addition 2,000 + SKF bearings 4,000 = 17,000" className="mt-1 w-full rounded border border-violet-300 bg-white px-2 py-1.5 text-[13px] text-stone-950" />
+      </label>
       <div><button type="button" onClick={() => setChatOpen(true)} className="w-full rounded-md border-2 border-sky-500 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100">✦ Edit this quotation with AI{chat.length > 0 ? `  ·  ${chat.filter((m) => m.role === "user").length} message${chat.filter((m) => m.role === "user").length > 1 ? "s" : ""} so far` : ""}</button></div>
       {chatOpen && (
         <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[430px] flex-col border-l border-stone-300 bg-white shadow-2xl">
@@ -1010,8 +1014,6 @@ export default function QuoteDoc(p: DocProps) {
         </div>
       </div>
 
-      <label className="block text-[12px] text-stone-900">Notes for this quotation (your own reminder, does not print)
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="e.g. client wants delivery split into two batches" className="mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1.5 text-[13px]" /></label>
       <div className="pb-6"><button name="then" value="pdf" className="w-full rounded-md bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">{p.editId ? "Save changes" : "Save quotation"}</button></div>
     </form>
   );

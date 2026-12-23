@@ -185,7 +185,7 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
     { key: "pipe", label: "Pipe", value: pc },
     { key: "casting", label: pm === "Cast iron" ? "Flange" : "Hub/Gudgeons", value: casting },
     ...(shaftOn ? [{ key: "shaft", label: "Shaft", value: sc }] : []),
-    { key: "margin", label: "Margin", value: mv },
+    { key: "margin", label: "Value addition", value: mv },
     { key: "coating", label: "Coating", value: cc },
     { key: "machining", label: "Machining", value: mc },
   ];
@@ -221,7 +221,7 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
   if (dia != null && dia > 1200 && OV.machCost == null && !machAbove) miss.push({ item: "Machining: dia above the table (1200)", ask: "Mohit" });
   if (od != null && od <= 0) miss.push({ item: "Pipe OD is zero or negative: check dia and coating thickness", ask: "client / enquiry" });
   if (ocPend) miss.push({ item: `Price of ${i.otherWhat.trim()}`, ask: "sales manager / Mohit" });
-  if (mg == null) miss.push({ item: "Margin %", ask: "Mohit" });
+  if (mg == null) miss.push({ item: "Value addition %", ask: "Mohit" });
 
   return {
     line: L, coating: L ? L.coating : null, hardness: L ? L.hardness : null,

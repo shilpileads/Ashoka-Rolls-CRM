@@ -36,7 +36,7 @@ export default function AskClaude() {
         <button type="button" onClick={() => setOpen(true)} className="fixed bottom-4 right-4 z-40 rounded-full bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-stone-700">✦ Ask Claude</button>
       )}
       {!open && launch && (
-        <button type="button" onClick={() => { setSeed(launch.prompt(path)); setOpen(true); }} className="fixed right-4 top-3 z-40 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-red-700">✦ {launch.label}</button>
+        <button type="button" onClick={() => { setSeed(launch.prompt(path)); setOpen(true); }} className="fixed bottom-4 right-4 z-40 md:bottom-auto md:top-3 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-red-700">✦ {launch.label}</button>
       )}
       {open && (
         <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col border-l border-stone-300 bg-white shadow-2xl">

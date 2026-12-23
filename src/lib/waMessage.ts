@@ -99,6 +99,35 @@ async function changes(cur: QRow, prev: QRow): Promise<string[]> {
 }
 
 /**
+ * The rate / cost break-up for the sales manager and the MD (never for the client): the note "how this price was arrived at" when the quotation was made directly,
+ * else the saved costing of each roll of the enquiry (pipe, hub, shaft, machining, coating rate, margin; or the re-coating rate for job work).
+ */
+async function breakup(cur: QRow): Promise<string[]> {
+  const note = (await one<{ n: string | null }>("SELECT internal_notes AS n FROM quotes WHERE id=$1", [cur.id]))?.n?.trim() ?? "";
+  if (note) return note.split("\n").map((x) => x.trimEnd()).filter((x, i) => !(i === 0 && /^how this price/i.test(x)) && x.trim());
+  const vs = await query<{ roll_id: number | null; kind: string | null; inputs: Record<string, unknown>; result: Record<string, unknown>; final_price: number | null; total: number | null }>(
+    `SELECT DISTINCT ON (COALESCE(v.roll_id,0), COALESCE((v.inputs->>'line')::int,0)) v.roll_id, v.kind, v.inputs, v.result, v.final_price::float8 AS final_price, v.total::float8 AS total
+     FROM costing_versions v WHERE v.enquiry_id=$1 ORDER BY COALESCE(v.roll_id,0), COALESCE((v.inputs->>'line')::int,0), v.created_at DESC, v.id DESC`, [cur.enquiry_id]).catch(() => []);
+  const out: string[] = [];
+  const num = (x: unknown) => (typeof x === "number" ? x : x == null || x === "" ? null : Number(x));
+  const rate = (x: unknown, unit: string) => { const v = num(x); return v == null || !isFinite(v) ? "" : ` (Rs ${v}${unit})`; };
+  for (const v of vs) {
+    const r = v.result ?? {}, i = v.inputs ?? {};
+    const roller = String((r.line as { roller?: string } | undefined)?.roller ?? "Roll"), sz = i.dia && i.fl ? ` ${i.dia} x ${i.fl}` : "";
+    const parts = (r.parts as { key: string; label: string; value: number }[] | undefined) ?? [];
+    const bits = parts.map((p) => {
+      const val = num(p.value) ?? 0;
+      const extra = p.key === "pipe" ? rate(r.pipeRate, "/kg") : p.key === "casting" ? rate(r.hubRate, "/kg") : p.key === "shaft" ? rate(r.shaftRate, "/kg")
+        : p.key === "coating" || p.key === "recoating" ? `${rate(r.coatRate, "/sq cm")}${r.coatThk ? ` ${r.coatThk} mm` : ""}` : p.key === "margin" ? ` (${r.marginPct ?? i.marginPct}%)` : "";
+      return `${p.key === "margin" ? "Value addition" : p.label} ${inr(val)}${extra}`;
+    });
+    const tot = num(r.total) ?? v.total, fin = v.final_price ?? num(i.finalPrice);
+    out.push(`${roller}${sz}: ${bits.join(" · ")}${tot != null ? ` · Costing ${inr(tot)}` : ""}${fin != null ? ` · Final ${inr(fin)}` : ""}`);
+  }
+  return out;
+}
+
+/**
  * The WhatsApp message for the sales manager or the MD:
  *   Company - Revised (or Corrected) quotation, revision number
  *   quotation number and date
@@ -142,6 +171,8 @@ export async function waText(quoteId: number, who: "md" | "mgr", link: string): 
     if (l.length > 4) lines.push(`(+${l.length - 4} more)`);
     if (!l[0]?.usd) lines.push("(GST 18% extra)");
   }
+  const bk = await breakup(cur);
+  if (bk.length) lines.push("", "Rate breakup (internal, not for the client):", ...bk);
   if (who === "md") lines.push("", "Please approve (reply OK).");
   return lines.join("\n");
 }

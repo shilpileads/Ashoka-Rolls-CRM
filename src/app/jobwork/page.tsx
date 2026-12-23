@@ -6,6 +6,7 @@ import PeriodSelect from "@/components/PeriodSelect";
 import AsOfBar from "@/components/AsOfBar";
 import { resolvePeriod } from "@/lib/period";
 import { ensureRollerNotes } from "@/lib/jobworkNotes";
+import { uploadStatus } from "@/lib/jobworkSheets";
 
 export const dynamic = "force-dynamic";
 type SP = Promise<Record<string, string | undefined>>;
@@ -30,7 +31,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
       SELECT jc.id AS jc_id, jc.client_id, COALESCE(c.name, jc.party_name) AS party, c.in_tally, jc.jw_remark, COALESCE(jc.party_code, c.party_code) AS party_code, jc.unit, (COALESCE(jc.jw_remark,'') ~* 'closed|dad|dead') AS dead, ro.qty_in, ro.ready, ro.note,
              COALESCE((SELECT sum(l.qty_out) FROM jw_dispatch_lines l WHERE l.roller_id=ro.id),0)::int AS qty_out, COALESCE(ro.in_date, jc.challan_in_date) AS in_date
       FROM jobcard_rollers ro JOIN jobcards jc ON jc.id=ro.jobcard_id LEFT JOIN clients c ON c.id=jc.client_id
-      WHERE ($1='' OR COALESCE(c.name, jc.party_name) ILIKE '%'||$1||'%' OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='' OR jc.unit=$2)
+      WHERE ($1='' OR name_match(COALESCE(c.name, jc.party_name), '%'||$1||'%') OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='' OR jc.unit=$2)
         AND ($3::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) >= $3::date) AND ($4::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) <= $4::date)
         AND ($5::text[] IS NULL OR to_char(COALESCE(ro.in_date, jc.challan_in_date),'YYYY-MM') = ANY($5::text[])))
     SELECT client_id AS cid, party, dead, max(party_code) AS code, string_agg(DISTINCT unit, ' + ') AS units, max(jw_remark) AS note, bool_or(in_tally) AS in_tally, count(DISTINCT jc_id)::int AS challans,
@@ -51,7 +52,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
             (current_date - min(COALESCE(ro.in_date, jc.challan_in_date)))::int AS days,
             string_agg(COALESCE(ro.roll_name,'?') || ' x' || ro.qty_in || COALESCE(' [job ' || ro.roller_job_no || ']', ''), ', ' ORDER BY ro.line_no) AS names
      FROM jobcard_rollers ro JOIN jobcards jc ON jc.id=ro.jobcard_id LEFT JOIN clients c ON c.id=jc.client_id
-     WHERE ($1='' OR COALESCE(c.name, jc.party_name) ILIKE '%'||$1||'%' OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='' OR jc.unit=$2)
+     WHERE ($1='' OR name_match(COALESCE(c.name, jc.party_name), '%'||$1||'%') OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='' OR jc.unit=$2)
        AND ($3::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) >= $3::date) AND ($4::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) <= $4::date)
        AND ($5::text[] IS NULL OR to_char(COALESCE(ro.in_date, jc.challan_in_date),'YYYY-MM') = ANY($5::text[]))
      GROUP BY jc.id, jc.client_id, jc.party_name, jc.challan_in_no, jc.challan_in_date, jc.unit, jc.jw_remark ORDER BY jc.challan_in_date NULLS LAST, jc.id`, [q, unit, period.from, period.to, months.length ? months : null]);
@@ -59,7 +60,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
   const unitCounts = await query<{ unit: string; pending: number }>(
     `SELECT jc.unit, sum(ro.qty_in - COALESCE((SELECT sum(l.qty_out) FROM jw_dispatch_lines l WHERE l.roller_id=ro.id),0))::int AS pending
      FROM jobcard_rollers ro JOIN jobcards jc ON jc.id=ro.jobcard_id LEFT JOIN clients c ON c.id=jc.client_id
-     WHERE ($1='' OR COALESCE(c.name, jc.party_name) ILIKE '%'||$1||'%' OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='all' OR (($2='dead') = (COALESCE(jc.jw_remark,'') ~* 'closed|dad|dead')))
+     WHERE ($1='' OR name_match(COALESCE(c.name, jc.party_name), '%'||$1||'%') OR jc.challan_in_no ILIKE '%'||$1||'%' OR ro.roller_job_no ILIKE '%'||$1||'%' OR EXISTS (SELECT 1 FROM jw_dispatch_lines xl JOIN jw_dispatches xd ON xd.id=xl.dispatch_id WHERE xl.roller_id=ro.id AND xd.challan_out_no ILIKE '%'||$1||'%')) AND ($2='all' OR (($2='dead') = (COALESCE(jc.jw_remark,'') ~* 'closed|dad|dead')))
        AND ($3::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) >= $3::date) AND ($4::date IS NULL OR COALESCE(ro.in_date, jc.challan_in_date) <= $4::date)
        AND ($5::text[] IS NULL OR to_char(COALESCE(ro.in_date, jc.challan_in_date),'YYYY-MM') = ANY($5::text[]))
      GROUP BY jc.unit`, [q, view, period.from, period.to, months.length ? months : null]);
@@ -84,6 +85,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
   const num = "tabular-nums font-semibold hover:underline";
 
   // "data as of": the latest receive or dispatch DATE that makes sense (a date in the future is a typing slip and is ignored), and when anything was last entered
+  const sheets = await uploadStatus();
   const asOfRow = (await query<{ d: string | null; made: string | null; age: number | null }>(
     `SELECT (SELECT max(d) FROM (SELECT challan_in_date AS d FROM jobcards UNION ALL SELECT received_on FROM jobcards UNION ALL SELECT out_date FROM jw_dispatches) x WHERE d <= current_date)::text AS d,
             (SELECT max(m) FROM (SELECT created_at AS m FROM jobcards UNION ALL SELECT created_at FROM jw_dispatches) y)::text AS made,
@@ -92,9 +94,16 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageHead title="Jobwork" sub="Rollers that came in for grinding, recoating or repair, and which are still inside. Every number opens the rollers behind it."
-        right={<div className="flex gap-2"><Link href="/desk/challan/new" className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700">+ Receive rollers</Link><Link href="/jobwork/dispatch" className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold hover:border-stone-600">Dispatch rollers</Link></div>} />
+        right={<div className="flex flex-wrap gap-2"><Link href="/jobwork/upload" className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold hover:border-stone-600">⬆ Upload sheets</Link><Link href="/desk/challan/new" className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700">+ Receive rollers</Link><Link href="/jobwork/dispatch" className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold hover:border-stone-600">Dispatch rollers</Link></div>} />
 
-      <AsOfBar updatedAt={asOfRow?.made ?? null} />
+      {(() => {
+        const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }) : "—");
+        const latest = [asOfRow?.made ?? null, ...sheets.map((x) => x.at)].filter((x): x is string => !!x).map((x) => new Date(x).getTime()).sort((a, b) => b - a)[0];
+        return (<>
+          <AsOfBar updatedAt={latest ? new Date(latest).toISOString() : null} />
+          <p className="-mt-2 mb-3 text-[12px] text-stone-500">{sheets.map((x, i) => <span key={x.unit}>{i ? " · " : "Sheets loaded: "}{x.unit} <b className="text-stone-700">{when(x.at)}</b></span>)}</p>
+        </>);
+      })()}
 
       {/* one row of filters: unit, period (by the date the rollers came in), what to show, how to sort, search */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-stone-200 bg-white px-3 py-2">
@@ -113,7 +122,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
         })()}
         </div>
         <div className="h-0 basis-full" />{/* second line: show, sort and search */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Show</span>
           <span className="inline-flex overflow-hidden rounded-lg border border-stone-300 text-[13px] font-medium">
             <Link href={href({ show: "pending" })} className={`px-3 py-1 ${show === "pending" ? "bg-stone-900 text-white" : "bg-white text-stone-800 hover:bg-stone-50"}`}>Pending</Link>
@@ -121,7 +130,7 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
             <Link href={href({ show: "ready" })} className={`border-l border-stone-300 px-3 py-1 ${show === "ready" ? "bg-emerald-700 text-white" : "bg-white text-emerald-800 hover:bg-emerald-50"}`}>Ready to go{readyTot ? ` · ${readyTot}` : ""}</Link>
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Sort by</span>
           <span className="inline-flex overflow-hidden rounded-lg border border-stone-300 text-[13px] font-medium">
             <Link href={href({ sort: "oldest" })} className={`px-3 py-1 ${sort === "oldest" ? "bg-stone-900 text-white" : "bg-white text-stone-800 hover:bg-stone-50"}`}>Longest waiting</Link>
@@ -130,9 +139,9 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
           </span>
         </div>
         {view !== "active" && <Link href={href({ view: "" })} className="rounded-lg bg-amber-100 px-3 py-1 text-[13px] font-semibold text-amber-900">Viewing {view === "dead" ? "not-claimed rollers" : "everything"} · back to the normal list ✕</Link>}
-        <form method="get" action="/jobwork" className="ml-auto flex items-center gap-1.5 text-[13px]">
+        <form method="get" action="/jobwork" className="flex w-full items-center gap-1.5 text-[13px] sm:ml-auto sm:w-auto">
           <input type="hidden" name="show" value={show} /><input type="hidden" name="sort" value={sort} />{unit && <input type="hidden" name="unit" value={unit} />}{view !== "active" && <input type="hidden" name="view" value={view} />}
-          <LiveSearch name="q" defaultValue={q} placeholder="Search a company…" className="w-56 rounded-lg border border-stone-300 bg-white px-2.5 py-1" />
+          <LiveSearch name="q" defaultValue={q} placeholder="Search a company…" className="w-full min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 sm:w-56 sm:flex-none" />
           <button className="rounded-lg border border-stone-300 bg-white px-3 py-1 font-semibold hover:border-stone-600">Search</button>
         </form>
       </div>
@@ -145,7 +154,60 @@ export default async function Jobwork({ searchParams }: { searchParams: SP }) {
           : <div className="rounded-xl border border-stone-300 bg-white px-4 py-2.5"><div className="text-[11px] font-bold uppercase tracking-wide text-stone-600">Oldest waiting</div><div className="text-2xl font-semibold text-stone-400">—</div></div>}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-stone-300 bg-white">
+      {/* phone and small tablet: a card per company (the wide table below is for laptop and bigger) */}
+      <div className="grid items-start gap-2 md:grid-cols-2 xl:hidden">
+        {rows.length === 0 && <p className="md:col-span-2 rounded-xl border border-stone-300 bg-white px-3 py-6 text-center text-stone-600">Nothing here.</p>}
+        {rows.map((r) => (
+          <div key={`m-${r.cid}-${r.party}-${r.dead}`} className={`rounded-xl border border-stone-300 bg-white p-3 ${isDead(r) ? "opacity-70" : ""}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link href={to(r, "pending")} className="block break-words text-[15px] font-semibold leading-snug text-stone-950">{r.party}</Link>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                  {r.units ? <span>{r.units === "Ahmedabad + Ghaziabad" ? "Both units" : r.units}</span> : null}
+                  {r.code ? <span>· {r.code}</span> : null}
+                  {r.in_tally === null ? null : <span className={`rounded px-1 text-[9px] font-bold ${r.in_tally ? "bg-emerald-100 text-emerald-900" : "bg-sky-100 text-sky-900"}`}>{r.in_tally ? "CLIENT" : "LEAD"}</span>}
+                  {r.note && <span className="rounded bg-stone-300 px-1 text-[9px] font-bold text-stone-800">{isDead(r) ? `NOT CLAIMED · ${r.note}` : r.note}</span>}
+                  {!r.cid && <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-900">NOT MATCHED TO A COMPANY</span>}
+                  {r.ready_n > 0 && <span className="rounded bg-emerald-600 px-1.5 text-[10px] font-bold text-white">{r.ready_n} READY</span>}
+                  {r.notes_n > 0 && <span className="rounded bg-sky-100 px-1.5 text-[10px] font-bold text-sky-900">📝 {r.notes_n}</span>}
+                  {r.cid ? <Link href={`/clients/${r.cid}`} className="font-semibold text-stone-500 underline">profile ↗</Link> : null}
+                </div>
+              </div>
+              <Link href={to(r, "pending")} className="shrink-0 text-right">
+                <div className={`text-2xl font-semibold leading-none tabular-nums ${r.pending ? "text-red-700" : "text-stone-400"}`}>{r.pending}</div>
+                <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-stone-500">pending</div>
+              </Link>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2 border-t border-stone-100 pt-2 text-[12px]">
+              <Link href={to(r, "all")} className="block"><div className="text-[10px] font-bold uppercase tracking-wide text-stone-500">In</div><div className="font-semibold tabular-nums">{r.qin}</div></Link>
+              <Link href={to(r, "out")} className="block"><div className="text-[10px] font-bold uppercase tracking-wide text-stone-500">Out</div><div className="font-semibold tabular-nums">{r.qout}</div></Link>
+              <Link href={to(r, "pending")} className="block"><div className="text-[10px] font-bold uppercase tracking-wide text-stone-500">Waiting</div><div className={`font-semibold tabular-nums ${r.days && r.days > 60 ? "text-red-700" : r.days && r.days > 30 ? "text-amber-700" : ""}`}>{waitTxt(r.days)}</div></Link>
+            </div>
+            {r.oldest ? <p className="mt-1 text-[11px] text-stone-500">Oldest pending since <b className="text-stone-700">{short(r.oldest)}</b></p> : null}
+            {(byCo.get(`${r.cid ? String(r.cid) : r.party}|${r.dead}`) ?? []).filter((c) => show === "all" || c.qin > c.qout).length > 0 && (
+              <details className="mt-2 rounded-lg bg-stone-50" open={rows.length === 1}>
+                <summary className="cursor-pointer select-none px-2.5 py-2 text-[12.5px] font-semibold text-stone-800">Challans ({r.open_challans} open of {r.challans})</summary>
+                <div className="divide-y divide-stone-200/70 px-2.5 pb-1">
+                  {(byCo.get(`${r.cid ? String(r.cid) : r.party}|${r.dead}`) ?? []).filter((c) => show === "all" || c.qin > c.qout).map((c) => (
+                    <Link key={c.jc} href={cl(r, c.jc, "all")} className="block py-2 text-[12.5px]">
+                      <div className="flex items-baseline justify-between gap-2"><b className="text-stone-900">{c.no || "—"}</b><span className="text-stone-600">{short(c.d)} · {c.unit}</span></div>
+                      {c.names ? <div className="mt-0.5 line-clamp-2 text-stone-600">{c.names}</div> : null}
+                      <div className="mt-0.5 tabular-nums text-stone-700">In {c.qin} · Out {c.qout} · <b className={c.qin > c.qout ? "text-red-700" : "text-stone-400"}>Pending {c.qin - c.qout}</b>{c.qin > c.qout && c.days ? <span className={c.days > 60 ? " font-semibold text-red-700" : ""}> · waiting {waitTxt(c.days)}</span> : null}</div>
+                    </Link>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        ))}
+        {rows.length > 0 && (
+          <div className="rounded-xl border-2 border-stone-300 bg-stone-50 px-3 py-2 text-[13px] font-bold md:col-span-2">
+            Total · {rows.length} companies · In {rows.reduce((a, x) => a + x.qin, 0)} · Out {rows.reduce((a, x) => a + x.qout, 0)} · <span className="text-red-700">Pending {rows.reduce((a, x) => a + x.pending, 0)}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-xl border border-stone-300 bg-white xl:block">
         <table className="w-full min-w-[1080px] table-fixed text-[13px]">
           <colgroup><col className="w-14" /><col /><col className="w-24" /><col className="w-32" /><col className="w-24" /><col className="w-14" /><col className="w-20" /><col className="w-36" /><col className="w-40" /></colgroup>
           <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-600">

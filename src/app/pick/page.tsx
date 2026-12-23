@@ -18,7 +18,7 @@ export default async function Pick({ searchParams }: { searchParams: Promise<{ f
   const sp = await searchParams; const t = TARGET[sp.for ?? ""] ?? TARGET.quote; const q = (sp.q ?? "").trim();
   const rows = q.length >= 2 ? await query<{ id: number; company: string; d: string | null; stage: string; subject: string | null; typ: string }>(
     `SELECT e.id, c.name AS company, e.enquiry_date::text AS d, e.stage, e.subject, e.enquiry_type AS typ FROM enquiries e JOIN clients c ON c.id=e.client_id
-     WHERE e.duplicate_of IS NULL AND NOT c.hidden AND c.name ILIKE '%'||$1||'%' ORDER BY e.enquiry_date DESC NULLS LAST LIMIT 40`, [q]) : [];
+     WHERE e.duplicate_of IS NULL AND NOT c.hidden AND name_match(c.name, '%'||$1||'%') ORDER BY e.enquiry_date DESC NULLS LAST LIMIT 40`, [q]) : [];
   return (
     <>
       <PageHead title={t.title} sub="Which company is it for? Type a name, then pick the enquiry." />

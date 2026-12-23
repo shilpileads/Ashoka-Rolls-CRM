@@ -107,7 +107,7 @@ export function Was({ kind, sec, inputs, result, state }: { kind: Kind; sec: Sec
 }
 
 const GROUPS: [Section, string][] = [
-  ["main", "Roller"], ["pipe", "1 · Pipe"], ["hub", "2a · Hub / Gudgeons"], ["flange", "2b · Flange"], ["shaft", "4 · Shaft"], ["margin", "5 · Margin"],
+  ["main", "Roller"], ["pipe", "1 · Pipe"], ["hub", "2a · Hub / Gudgeons"], ["flange", "2b · Flange"], ["shaft", "4 · Shaft"], ["margin", "5 · Value addition"],
   ["coating", "Coating"], ["grinding", "Grinding"], ["repair", "Repair"], ["machining", "7 · Machining"], ["other", "8 · Other charges"], ["total", "Total and price"],
 ];
 

@@ -72,7 +72,7 @@ export default async function Clients({ searchParams }: { searchParams: SP }) {
   const where: string[] = ["NOT c.hidden"];
   const params: unknown[] = [];
   const add = (v: unknown) => { params.push(v); return `$${params.length}`; };
-  if (q) { const qq = add(`%${q}%`); where.push(`(c.name ILIKE ${qq} OR EXISTS (SELECT 1 FROM client_aliases ca WHERE ca.client_id=c.id AND ca.alias ILIKE ${qq}))`); }
+  if (q) { const qq = add(`%${q}%`); where.push(`(name_match(c.name, ${qq}) OR EXISTS (SELECT 1 FROM client_aliases ca WHERE ca.client_id=c.id AND name_match(ca.alias, ${qq})))`); }
   if (market.length) where.push(`c.market_type = ANY(${add(market)}::text[])`);
   if (industry.length && skip !== "industry") where.push(`c.industry = ANY(${add(industry)}::text[])`);
   if (location.length) where.push(`(c.serviced_from = ANY(${add(location)}::text[]) AND c.in_tally)`);

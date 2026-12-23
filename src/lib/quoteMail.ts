@@ -65,7 +65,9 @@ export async function quoteMail(id: number): Promise<{ subject: string; body: st
     "Please let us know if you need any clarification. We look forward to your valuable order.", "",
     "Thanks & Regards,",
   ].join("\n");
-  return { subject: `${q.company} - Quotation for ${work}${q.revision > 0 ? " (Revised)" : ""} - ${q.quote_no} - ${date}`, body };
+  // a mail text saved on the quotation itself (e.g. one that has to carry references) replaces the standard one
+  const saved = (await one<{ n: string | null }>("SELECT mail_note AS n FROM quotes WHERE id=$1", [id]).catch(() => null))?.n?.trim();
+  return { subject: `${q.company} - Quotation for ${work}${q.revision > 0 ? " (Revised)" : ""} - ${q.quote_no} - ${date}`, body: saved || body };
 }
 
 /** The signature as it has gone out on every mail: logo, website, both works addresses. */

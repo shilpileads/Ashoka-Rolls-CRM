@@ -45,7 +45,7 @@ export function versionRows(kind: "new_roll" | "job_work", inputs: object, resul
     row("hub", "Hub weight (kg)", n(r.hubWeight)), row("hub", "Hub rate (Rs/kg)", n(r.hubRate)), money("hub", "Hub cost", steel ? casting : null),
     row("flange", "Flange weight (kg)", n(r.flangeWeight)), row("flange", "Flange rate (Rs/kg)", n(r.flangeRate)), money("flange", "Flange cost", steel ? null : casting),
     row("shaft", "Shaft dia (mm)", n(r.shaftOd)), row("shaft", "Shaft length (mm)", n(i.shaftLen)), row("shaft", "Shaft weight (kg)", n(r.shaftWeight)), row("shaft", "Shaft rate (Rs/kg)", n(r.shaftRate)), money("shaft", "Shaft cost", part("shaft")),
-    row("margin", "Margin %", n(i.marginPct)), money("margin", "Margin (Rs)", part("margin")),
+    row("margin", "Value addition %", n(i.marginPct)), money("margin", "Value addition (Rs)", part("margin")),
     row("coating", "Coating", (r.coating as string | null) ?? null), row("coating", "Coating thickness (mm)", n(r.coatThk)), row("coating", "Coating rate (Rs/sq cm)", n(r.coatRate)), money("coating", "Coating cost", part("coating")),
     money("machining", "Machining", part("machining")),
     row("other", "Sleeve and other charges", (n(r.sleeveCost) ?? 0) + (n(r.otherAmount) ?? 0)),
