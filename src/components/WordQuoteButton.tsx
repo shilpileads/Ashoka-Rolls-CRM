@@ -29,9 +29,10 @@ export default function WordQuoteButton({ enquiryId, quoteId }: { enquiryId: num
         {state === "busy" ? "Reading…" : "＋ From Word"}
       </button>
       {msg ? (
-        <span className={`basis-full whitespace-normal text-[10px] font-medium leading-snug ${state === "err" ? "text-red-700" : state === "done" ? "text-emerald-800" : "text-stone-700"}`}>
-          {msg} {state === "done" && qid ? <><a className="underline" href={`/quotes/${qid}`}>open</a> · <a className="underline" href={`/quotes/${qid}/pdf`} target="_blank">PDF</a></> : null}
-        </span>
+        <div role="status" className={`fixed bottom-4 right-4 z-50 max-w-md rounded-lg border-2 bg-white p-3 text-[12px] font-medium leading-snug shadow-xl ${state === "err" ? "border-red-500 text-red-700" : state === "done" ? "border-emerald-600 text-emerald-900" : "border-stone-400 text-stone-800"}`}>
+          {msg} {state === "done" && qid ? <><a className="font-bold underline" href={`/quotes/${qid}`}>open it</a> · <a className="font-bold underline" href={`/quotes/${qid}/pdf`} target="_blank">see the PDF</a></> : null}
+          {state !== "busy" ? <button type="button" onClick={() => setMsg("")} className="ml-2 font-bold underline">close</button> : null}
+        </div>
       ) : null}
     </>
   );

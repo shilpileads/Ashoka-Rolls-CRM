@@ -37,7 +37,7 @@ const ENQ_FROM = `
 async function _trackerRows(f: Filters, opts: { q?: string; limit?: number; offset?: number; stage?: string; status?: string } = {}) {
   const c = ctx(f);
   const extra: string[] = [];
-  if (opts.q) { extra.push(`(c.name ILIKE ${c.add(`%${opts.q}%`)} OR e.enquiry_no ILIKE ${c.add(`%${opts.q}%`)} OR e.subject ILIKE ${c.add(`%${opts.q}%`)} OR q1.quote_no ILIKE ${c.add(`%${opts.q}%`)} OR EXISTS (SELECT 1 FROM proforma_invoices pq WHERE pq.enquiry_id=e.id AND pq.pi_no ILIKE ${c.add(`%${opts.q}%`)}) OR po.po_no ILIKE ${c.add(`%${opts.q}%`)})`); }
+  if (opts.q) { extra.push(`(name_match(c.name, ${c.add(`%${opts.q}%`)}) OR e.enquiry_no ILIKE ${c.add(`%${opts.q}%`)} OR e.subject ILIKE ${c.add(`%${opts.q}%`)} OR q1.quote_no ILIKE ${c.add(`%${opts.q}%`)} OR EXISTS (SELECT 1 FROM proforma_invoices pq WHERE pq.enquiry_id=e.id AND pq.pi_no ILIKE ${c.add(`%${opts.q}%`)}) OR po.po_no ILIKE ${c.add(`%${opts.q}%`)})`); }
   if (opts.stage) extra.push(`e.stage = ${c.add(opts.stage)}`);
   if (opts.status) extra.push(`e.status = ${c.add(opts.status)}`);
   const where = c.where(...extra, ...c.range("e.enquiry_date"));
@@ -71,7 +71,7 @@ export interface ClientRow {
 async function _clientRows(f: Filters, opts: { q?: string; limit?: number; offset?: number } = {}) {
   const c = ctx(f);
   const extra: string[] = [];
-  if (opts.q) extra.push(`c.name ILIKE ${c.add(`%${opts.q}%`)}`);
+  if (opts.q) extra.push(`name_match(c.name, ${c.add(`%${opts.q}%`)})`);
   const where = c.where(...extra, ...c.range("e.enquiry_date"));
   const sql = `
     SELECT c.id, c.name, c.client_code, c.serviced_from AS location, c.market_type AS market, c.customer_type AS ctype, c.industry, c.state,

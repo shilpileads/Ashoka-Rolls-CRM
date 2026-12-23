@@ -98,8 +98,8 @@ export default function QuoteActions({ d }: { d: BarData }) {
               ))}
             </div>
             <div className="grid gap-2 md:grid-cols-2">
-              <input name="to" placeholder={d.people.length ? "Another To address (optional)" : "To"} className="rounded border border-stone-300 px-2 py-1.5 text-sm" />
-              <input name="cc" placeholder="Another Cc address (optional)" className="rounded border border-stone-300 px-2 py-1.5 text-sm" />
+              <input name="to" defaultValue={d.toDefault ?? ""} placeholder={d.people.length ? "Another To address (optional)" : "To"} className="rounded border border-stone-300 px-2 py-1.5 text-sm" />
+              <input name="cc" defaultValue={d.ccDefault ?? ""} placeholder="Another Cc address (optional)" className="rounded border border-stone-300 px-2 py-1.5 text-sm" />
             </div>
             <MailThreadChoice defaultKey={d.threadDefault} fallbackSubject={d.subject}
               others={d.otherThreads.map((o) => ({ key: o.key, subject: o.subject, title: "", hint: `${o.subject}${o.about ? " · from " + o.about : ""}${o.sentAt ? " · " + new Date(o.sentAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : ""}` }))}

@@ -1,5 +1,6 @@
 "use client";
 import { useArrowPick } from "@/components/useArrowPick";
+import { matchNames } from "@/lib/companyMatch";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
@@ -21,7 +22,7 @@ export default function CompanyColumnFilter({ clients }: { clients: C[] }) {
   const t = q.trim().toLowerCase();
   // the same order as the Companies page: existing clients first, then leads, each A to Z
   const ordered = useMemo(() => [...clients].sort((a, b) => Number(!!b.in_tally) - Number(!!a.in_tally) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())), [clients]);
-  const hits = useMemo(() => (t ? ordered.filter((c) => c.name.toLowerCase().includes(t)).slice(0, 60) : ordered), [t, ordered]);
+  const hits = useMemo(() => (t ? matchNames(ordered, t, 60) : ordered), [t, ordered]);
   const curIdx = active.length === 1 ? ordered.findIndex((c) => String(c.id) === active[0]) : -1;
 
   useEffect(() => {

@@ -106,7 +106,7 @@ async function run(file: string, mailbox: string, opts: IngestOpts = {}) {
   const legacyThread = new Map<string, number>();   // hex thread id found in master email links -> enquiry
   const quoteMap = new Map<string, { enquiry: number; client: number }>();
 
-  for (const r of (await db.query<{ email: string; client_id: number }>("SELECT lower(email) AS email, client_id FROM contacts WHERE email IS NOT NULL AND email<>''")).rows) {
+  for (const r of (await db.query<{ email: string; client_id: number }>("SELECT lower(email) AS email, client_id FROM contacts WHERE email IS NOT NULL AND email<>'' AND COALESCE(designation,'') !~* '(^|[^a-z])agent([^a-z]|$)'")).rows) {
     contactMap.set(r.email, r.client_id);
     const d = domainKey(r.email);
     if (d) domainMap.set(d, domainMap.has(d) && domainMap.get(d) !== r.client_id ? -1 : r.client_id);

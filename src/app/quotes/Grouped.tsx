@@ -24,7 +24,7 @@ export default async function Grouped({ by, sp }: { by: string; sp: Record<strin
   if (/^[a-z_]+$/.test(sp.status ?? "")) { p.push(sp.status); w.push(`q.status = $${p.length}`); }
   if (/^[a-z_]+$/.test(sp.type ?? "")) { p.push(sp.type); w.push(`e.enquiry_type = $${p.length}`); }
   if (sp.roller) { p.push(sp.roller); w.push(`EXISTS (SELECT 1 FROM enquiry_rolls r WHERE r.enquiry_id=e.id AND r.roll_type = $${p.length})`); }
-  if (sp.q) { p.push(`%${sp.q}%`); w.push(`(q.quote_no ILIKE $${p.length} OR cl.name ILIKE $${p.length})`); }
+  if (sp.q) { p.push(`%${sp.q}%`); w.push(`(q.quote_no ILIKE $${p.length} OR name_match(cl.name, $${p.length}))`); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "")) { p.push(sp.from); w.push(`q.quote_date >= $${p.length}::date`); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(sp.to ?? "")) { p.push(sp.to); w.push(`q.quote_date <= $${p.length}::date`); }
   const rows = await query<Row>(

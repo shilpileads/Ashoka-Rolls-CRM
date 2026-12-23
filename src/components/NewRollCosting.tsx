@@ -133,8 +133,8 @@ export default function NewRollCosting({ steel, rates }: { steel: Steel[]; rates
             {row("c", "Through shaft (if any)",
               <>{lab("Dia (mm)", input("shaftDia"))}{lab("Length (mm)", input("shaftLen"))}{lab("Rs per kg", <div>{input("shaftRate")}{steelSel("shaft", "shaftRate")}</div>)}</>,
               <>weight = dia × dia × {PI} × {STEEL_DENSITY} × length ÷ 4,000,000 = <b>{fx(c.shKg)} kg</b><br />amount = {fx(c.shKg)} × ₹{fx(n(f.shaftRate), 0)}</>, <>₹ {inr(c.shAmt)}</>)}
-            {row("d", "Margin on a + b + c",
-              <>{lab("Margin %", input("marginPct", "w-16"))}</>,
+            {row("d", "Value addition on a + b + c",
+              <>{lab("Value addition %", input("marginPct", "w-16"))}</>,
               <>margin = (a + b + c) × % ÷ 100<br />= ({inr(c.pipeAmt)} + {inr(c.castAmt)} + {inr(c.shAmt)}) × {f.marginPct || 0} ÷ 100<br /><span className="text-stone-800">covering, machining and other items carry no margin</span></>, <>₹ {inr(c.margin)}</>)}
             {row("e", "Coating",
               <>{lab("Rate per sq cm (₹)", <div>{input("coatRate")}<select value="" onChange={(e) => e.target.value && set("coatRate", e.target.value)} className="mt-0.5 block w-36 rounded border border-stone-300 px-1 py-1 text-[11px]"><option value="">from the rate card…</option>{coatings.map((x, i) => <option key={i} value={x.std}>{x.label} ₹{x.std}</option>)}</select></div>)}</>,

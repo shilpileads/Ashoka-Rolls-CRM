@@ -13,6 +13,6 @@ export async function pickRows(type: "new_roll" | "job_work", q = ""): Promise<P
      LEFT JOIN enquiry_rolls r ON r.enquiry_id=e.id
      LEFT JOIN enquiry_costings k ON k.enquiry_id=e.id AND COALESCE(k.roll_id,0)=COALESCE(r.id,0)
      WHERE e.duplicate_of IS NULL AND e.status='open' AND NOT COALESCE(e.dormant,false) AND e.source NOT IN ('Tally','Invoice (Credflow)')
-       AND ${type === "new_roll" ? "e.enquiry_type='new_roll'" : "e.enquiry_type<>'new_roll'"} ${q ? "AND (c.name ILIKE $1 OR e.enquiry_no ILIKE $1 OR e.subject ILIKE $1)" : ""}
+       AND ${type === "new_roll" ? "e.enquiry_type='new_roll'" : "e.enquiry_type<>'new_roll'"} ${q ? "AND (name_match(c.name, $1) OR e.enquiry_no ILIKE $1 OR e.subject ILIKE $1)" : ""}
      ORDER BY e.enquiry_date DESC NULLS LAST, e.id DESC, r.line_no, r.id LIMIT 80`, q ? [`%${q}%`] : []);
 }

@@ -79,7 +79,7 @@ const NEW_ROLL_PARTS: Row[] = [
     sub: (i, r) => (r.decided?.pipe === "Cast iron" ? stands(r.flangeWeight, r.flangeRate, r.flangeMetal ?? "C.S") : stands(r.hubWeight, r.hubRate, i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron"))),
     rule: (x) => (x.r.decided?.pipe === "Cast iron" ? `Flange table size ${x.r.flangeSize ?? "NA"} · bearing ${x.r.bearingSize ?? "NA"} (pipe OD ${mm(x.r.od)})` : `Hub/Gudgeons table up to ${x.r.hubRow?.upTo ?? "NA"} (pipe OD ${mm(x.r.od)})`) },
   { label: "Shaft", value: part("shaft"), money: true, sub: (_, r) => (r.shaftOn ? stands(r.shaftWeight, r.shaftRate, r.decided?.shaft) : "not used"), rule: (x) => (x.r.shaftOn ? `OD ${mm(x.r.shaftOd)} × length ${mm(x.i.shaftLen)} mm` : "A flange roller has no shaft costed") },
-  { label: "Margin", value: part("margin"), money: true, sub: (i) => (i.marginPct != null ? `${i.marginPct}%` : null), rule: (x) => `${x.i.marginPct ?? "NA"}% on pipe + ${x.r.decided?.pipe === "Cast iron" ? "flange" : "hub/gudgeons"}${x.r.shaftOn ? " + shaft" : ""}` },
+  { label: "Value addition", value: part("margin"), money: true, sub: (i) => (i.marginPct != null ? `${i.marginPct}%` : null), rule: (x) => `${x.i.marginPct ?? "NA"}% on pipe + ${x.r.decided?.pipe === "Cast iron" ? "flange" : "hub/gudgeons"}${x.r.shaftOn ? " + shaft" : ""}` },
   { label: "Coating", value: part("coating"), money: true, sub: (_, r) => (r.coatRate != null ? `rate ${r.coatRate}` : null), rule: (x) => `Dia ${mm(x.i.dia)} × face length ${mm(x.i.fl)} mm × Rs ${x.r.coatRate ?? "NA"} / 100 · thickness ${mm(x.r.coatThk)} mm` },
   { label: "Machining", value: part("machining"), money: true, rule: (x) => `Finished dia ${mm(x.i.dia)} mm${x.r.machRow ? ` · table up to ${x.r.machRow.upTo}` : ""}` },
   { label: "Sleeve", value: (_, r) => r.sleeveCost || null, money: true },
@@ -220,9 +220,9 @@ export function newRollGroups(): Group[] {
       { label: "Shaft rate (Rs/kg)", value: (_, r) => r.shaftRate, control: typedOver("shaftRateOv", (r) => r.shaftRate), rule: (x) => "By the shaft OD: below 220 mm Rs 80, 220 mm and above Rs 95. Type to change it for this costing." },
       { label: "Shaft cost", value: part("shaft"), money: true, strong: true, control: ov("shaftCost", (r) => r.shaftCost), rule: () => "Shaft weight × metal rate" },
     ] },
-    { title: "5 · Margin", rows: [
-      { label: "Margin %", value: (i) => i.marginPct, control: num("marginPct", () => false), rule: () => "40% unless changed" },
-      { label: "Margin (Rs)", value: part("margin"), money: true, strong: true, control: ov("margin", (r) => r.margin), rule: (x) => `(pipe + ${isSteel(x.i, x.r) ? "hub/gudgeons" : "flange"}${x.r.shaftOn ? " + shaft" : ""}) × margin % / 100${x.r.pipeCost != null && x.r.casting != null ? ` = (${fmt(Math.round(x.r.pipeCost))} + ${fmt(Math.round(x.r.casting))}${x.r.shaftOn ? " + " + fmt(Math.round(x.r.shaftCost ?? 0)) : ""}) × ${x.i.marginPct ?? "?"} / 100` : ""}` },
+    { title: "5 · Value addition", rows: [
+      { label: "Value addition %", value: (i) => i.marginPct, control: num("marginPct", () => false), rule: () => "40% unless changed" },
+      { label: "Value addition (Rs)", value: part("margin"), money: true, strong: true, control: ov("margin", (r) => r.margin), rule: (x) => `(pipe + ${isSteel(x.i, x.r) ? "hub/gudgeons" : "flange"}${x.r.shaftOn ? " + shaft" : ""}) × value addition % / 100${x.r.pipeCost != null && x.r.casting != null ? ` = (${fmt(Math.round(x.r.pipeCost))} + ${fmt(Math.round(x.r.casting))}${x.r.shaftOn ? " + " + fmt(Math.round(x.r.shaftCost ?? 0)) : ""}) × ${x.i.marginPct ?? "?"} / 100` : ""}` },
     ] },
     { title: "6 · Coating", rows: [
       { label: "Rate to use", value: (i) => i.rateUse ?? "Std", control: stdMin("rateUse"), rule: () => "Std unless Min" },

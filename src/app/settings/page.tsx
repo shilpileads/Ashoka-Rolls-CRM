@@ -4,7 +4,7 @@ import ConfirmForm from "@/components/ConfirmForm";
 import { Card, Field, PageHead, btnCls, inputCls } from "@/components/ui";
 
 const LABELS: Record<string, string> = {
-  margin_pct: "Default margin % (new roll)",
+  margin_pct: "Default value addition % (new roll)",
   gst_pct: "Default GST %",
   quote_due_hours: "Quote due within (hours)",
   quote_next_number: "Minimum next quote number (series floor)",

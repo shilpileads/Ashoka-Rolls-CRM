@@ -193,10 +193,10 @@ Flange metal: ${r.flangeMetal === "Cast iron" ? `Cast iron, Rs ${rateOf("Cast ir
         {was("shaft")}
       </Sec>
 
-      <Sec n="5" title="Margin" costs={heads("Margin (Rs)")} cost={r.margin} hint={`Margin = (pipe + ${st ? "hub/gudgeons" : "flange"}${r.shaftOn ? " + shaft" : ""}) × margin % / 100${r.pipeCost != null && r.casting != null ? ` = (${fmt(Math.round(r.pipeCost))} + ${fmt(Math.round(r.casting))}${r.shaftOn ? " + " + fmt(Math.round(r.shaftCost ?? 0)) : ""}) × ${i.marginPct ?? "?"} / 100` : ""}`}>
+      <Sec n="5" title="Value addition" costs={heads("Value addition (Rs)")} cost={r.margin} hint={`Value addition = (pipe + ${st ? "hub/gudgeons" : "flange"}${r.shaftOn ? " + shaft" : ""}) × value addition % / 100${r.pipeCost != null && r.casting != null ? ` = (${fmt(Math.round(r.pipeCost))} + ${fmt(Math.round(r.casting))}${r.shaftOn ? " + " + fmt(Math.round(r.shaftCost ?? 0)) : ""}) × ${i.marginPct ?? "?"} / 100` : ""}`}>
         <Fields>
-          <F l="Margin %" rule={"40% unless changed"}><Num value={i.marginPct} onChange={(v) => set({ marginPct: v }, "marginPct")} /></F>
-          <F l="Margin (Rs)" rule={`(pipe + ${st ? "hub/gudgeons" : "flange"}${r.shaftOn ? " + shaft" : ""}) × margin % / 100${r.pipeCost != null && r.casting != null ? ` = (${fmt(Math.round(r.pipeCost))} + ${fmt(Math.round(r.casting))}${r.shaftOn ? " + " + fmt(Math.round(r.shaftCost ?? 0)) : ""}) × ${i.marginPct ?? "?"} / 100` : ""}`}>{OvNum("margin", i.ov?.margin == null ? r.margin : null)}</F>
+          <F l="Value addition %" rule={"40% unless changed"}><Num value={i.marginPct} onChange={(v) => set({ marginPct: v }, "marginPct")} /></F>
+          <F l="Value addition (Rs)" rule={`(pipe + ${st ? "hub/gudgeons" : "flange"}${r.shaftOn ? " + shaft" : ""}) × value addition % / 100${r.pipeCost != null && r.casting != null ? ` = (${fmt(Math.round(r.pipeCost))} + ${fmt(Math.round(r.casting))}${r.shaftOn ? " + " + fmt(Math.round(r.shaftCost ?? 0)) : ""}) × ${i.marginPct ?? "?"} / 100` : ""}`}>{OvNum("margin", i.ov?.margin == null ? r.margin : null)}</F>
         </Fields>
         {was("margin")}
       </Sec>

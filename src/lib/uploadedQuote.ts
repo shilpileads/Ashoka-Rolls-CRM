@@ -43,7 +43,7 @@ export async function findForCompany(name: string) {
     `SELECT e.id, e.enquiry_no AS no, e.enquiry_date::text AS d, e.stage, e.subject, e.enquiry_type AS typ, c.name AS company,
             (SELECT count(*)::int FROM quotes q WHERE q.enquiry_id=e.id AND NOT q.is_test) AS quotes
      FROM enquiries e JOIN clients c ON c.id=e.client_id
-     WHERE e.duplicate_of IS NULL AND NOT c.hidden AND c.name ILIKE '%'||$1||'%' ORDER BY e.enquiry_date DESC NULLS LAST, e.id DESC LIMIT 25`, [n]);
+     WHERE e.duplicate_of IS NULL AND NOT c.hidden AND name_match(c.name, '%'||$1||'%') ORDER BY e.enquiry_date DESC NULLS LAST, e.id DESC LIMIT 25`, [n]);
 }
 
 export interface SaveArgs { path: string; name: string; company: string; enquiryId: number | null; quoteNo: string; date: string; total: number | null; work: "new_roll" | "job_work"; managerId: number | null; note: string; userId: number | null;

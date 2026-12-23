@@ -153,10 +153,10 @@ export default function CostSheet({ v, set, steel, coatRate, qty, footer, rateRo
           {res("Shaft cost (₹)", k.shaftAmt > 0 ? inr(k.shaftAmt) : "", "w-56", N("weight × rate", `${fx(k.shaftKg)} × ${fx(d.shaftRate, 0)} = ${inr(k.shaftAmt)}`))}
         </>, null, null)}
 
-      {block("plain", "4", "Margin on pipe + hub + shaft", `₹ ${inr(k.margin)}`,
+      {block("plain", "4", "Value addition on pipe + hub + shaft", `₹ ${inr(k.margin)}`,
         <>
-          {box("Margin %", "marginPct", "w-40")}
-          {res("Margin (₹)", inr(k.margin), "w-full max-w-xl", N("(pipe + hub + shaft) × margin %", `(${inr(k.pipeAmt)} + ${inr(k.castingAmt)} + ${inr(k.shaftAmt)}) × ${v.marginPct || 0}% = ${inr(k.margin)}`))}
+          {box("Value addition %", "marginPct", "w-40")}
+          {res("Value addition (₹)", inr(k.margin), "w-full max-w-xl", N("(pipe + hub + shaft) × value addition %", `(${inr(k.pipeAmt)} + ${inr(k.castingAmt)} + ${inr(k.shaftAmt)}) × ${v.marginPct || 0}% = ${inr(k.margin)}`))}
         </>, null, null)}
 
       {block("coat", "5", "Coating", `₹ ${inr(k.coatingAmt)}`,
@@ -181,7 +181,7 @@ export default function CostSheet({ v, set, steel, coatRate, qty, footer, rateRo
 
       <div className="border-t-2 border-stone-300 bg-stone-100 px-3 py-3">
         <div className="flex items-baseline justify-between gap-3">
-          <div className="text-[14px] font-bold text-stone-950">Price for one roll <span className="font-normal text-stone-900">· pipe + hub + shaft + margin + coating + machining + extras</span></div>
+          <div className="text-[14px] font-bold text-stone-950">Price for one roll <span className="font-normal text-stone-900">· pipe + hub + shaft + value addition + coating + machining + extras</span></div>
           <div className="text-[18px] font-bold tabular-nums text-stone-950">₹ {inr(k.total)}</div>
         </div>
         <div className="mt-1 text-[12px] tabular-nums text-stone-950">{inr(k.pipeAmt)} + {inr(k.castingAmt)} + {inr(k.shaftAmt)} + {inr(k.margin)} + {inr(k.coatingAmt)} + {inr(k.machining)} + {inr(k.subs)}</div>

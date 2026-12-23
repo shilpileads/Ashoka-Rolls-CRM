@@ -72,7 +72,7 @@ function Breakdown({ l, rates }: { l: Line; rates: Rate[] }) {
       ["Coating", `Dia ${n(l.dia)} × FL ${n(l.fl)} × Rs ${n(l.rate)}/sq cm ÷ 100`, rs(c.coatingAmt)],
       ["Machining", "lump sum", rs(c.machining)],
       ["Sub-items 1-3", `${rs(n(l.sub1))} + ${rs(n(l.sub2))} + ${rs(n(l.sub3))}`, rs(c.subs)],
-      [`Margin ${n(l.marginPct)}%`, `(pipe + casting + shaft = ${rs(c.pipeAmt + c.castingAmt + c.shaftAmt)}) × ${n(l.marginPct)}% — not on coating / machining`, rs(c.margin)],
+      [`Value addition ${n(l.marginPct)}%`, `(pipe + casting + shaft = ${rs(c.pipeAmt + c.castingAmt + c.shaftAmt)}) × ${n(l.marginPct)}% — not on coating / machining`, rs(c.margin)],
     ];
     return (
       <table className="mt-2 w-full text-[11px]">
@@ -386,8 +386,8 @@ export default function QuoteBuilder(p: BuilderProps) {
                       <input placeholder="Sub-item 3 Rs" value={l.sub3} onChange={(e) => set(l.key, { sub3: e.target.value })} className={inputCls} />
                     </div>
                     <div className="flex items-center gap-2 md:col-span-3">
-                      <label>Margin %<input value={l.marginPct} onChange={(e) => set(l.key, { marginPct: e.target.value })} className={inputCls + " ml-2 !w-20"} /></label>
-                      {cost && <span className="text-stone-500">Coating {inr(cost.coatingAmt)} · Margin {inr(cost.margin)} (on pipe + casting + shaft)</span>}
+                      <label>Value addition %<input value={l.marginPct} onChange={(e) => set(l.key, { marginPct: e.target.value })} className={inputCls + " ml-2 !w-20"} /></label>
+                      {cost && <span className="text-stone-500">Coating {inr(cost.coatingAmt)} · Value addition {inr(cost.margin)} (on pipe + casting + shaft)</span>}
                     </div>
                   </div>
                 )}

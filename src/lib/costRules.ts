@@ -240,12 +240,12 @@ export const RULE_POINTS: { title: string; points: string[] }[] = [
     `Inside the hub: ${RULES.insideBig} mm each side (${2 * RULES.insideBig} mm in all) when the finished dia is ${RULES.bigRollDia} mm or more; ${RULES.insideSmall} mm each side (${2 * RULES.insideSmall} mm in all) when it is smaller.`,
     "Weight (kg) = dia × dia × 3.14 × 7.8 × length ÷ 4,000,000. Amount = weight × rate per kg.",
   ] },
-  { title: "5. Margin, coating and the rest", points: [
-    `Margin (${RULES.margin}%) is taken on pipe + hub + shaft only.`,
+  { title: "5. Value addition, coating and the rest", points: [
+    `Value addition (${RULES.margin}%) is taken on pipe + hub + shaft only.`,
     "Coating = finished dia × face length × rate per sq cm ÷ 100, from the rate card for that roller and coating.",
-    "Machining comes from Mohit's machining sheet by finished roller diameter (a size between two rows takes the next size up); you can type another figure. No margin on it.",
-    "Bearing housing, bracket, sleeve and locknut are not part of our standard offer. Fill them only when the client asks, with the market rate; leave them empty otherwise. No margin on them.",
-    "Price for one roll = pipe + hub + shaft + margin + coating + machining + extras the client asked for. For the order, × quantity, before GST 18%.",
+    "Machining comes from Mohit's machining sheet by finished roller diameter (a size between two rows takes the next size up); you can type another figure. No value addition on it.",
+    "Bearing housing, bracket, sleeve and locknut are not part of our standard offer. Fill them only when the client asks, with the market rate; leave them empty otherwise. No value addition on them.",
+    "Price for one roll = pipe + hub + shaft + value addition + coating + machining + extras the client asked for. For the order, × quantity, before GST 18%.",
   ] },
 ];
 

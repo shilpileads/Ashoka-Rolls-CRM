@@ -187,9 +187,9 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
       </div>
 
       <div className="grid">
-        <Card title="4. Margin"><Rows>
-          <R l="Margin %" tip="Rule: 40% unless changed"><Num value={i.marginPct} onChange={(v) => set({ marginPct: v }, "marginPct")} /></R>
-          <R l="MARGIN" tip="(Pipe + Hub or Flange + Shaft) x Margin % / 100" cls="cost">{OvNum("margin", i.ov?.margin == null ? r.margin : null)}</R>
+        <Card title="4. Value addition"><Rows>
+          <R l="Value addition %" tip="Rule: 40% unless changed"><Num value={i.marginPct} onChange={(v) => set({ marginPct: v }, "marginPct")} /></R>
+          <R l="VALUE ADDITION" tip="(Pipe + Hub or Flange + Shaft) x Value addition % / 100" cls="cost">{OvNum("margin", i.ov?.margin == null ? r.margin : null)}</R>
         </Rows></Card>
 
         <Card title="5. Coating"><Rows>
@@ -219,7 +219,7 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
         <Card title="8. Total cost" sub="one roller" className="two">
           <div style={{ padding: "6px 8px" }}>
             <div className="tot" style={{ color: r.total == null ? "var(--red)" : "var(--fg)" }}>{r.total == null ? "NA" : "Rs " + fmt(Math.round(r.total))}</div>
-            <div style={{ color: "var(--mut)", fontSize: 11 }}>{r.total == null ? `NA because: ${r.missing.length ? "the red items are missing." : "a value could not be worked out."}` : "Pipe + Hub or Flange + Shaft + Margin + Coating + Machining + Sleeve + Other charges."}</div>
+            <div style={{ color: "var(--mut)", fontSize: 11 }}>{r.total == null ? `NA because: ${r.missing.length ? "the red items are missing." : "a value could not be worked out."}` : "Pipe + Hub or Flange + Shaft + Value addition + Coating + Machining + Sleeve + Other charges."}</div>
             <StackBar parts={r.parts} colors={COLORS} />
             <table><tbody>
               {r.parts.map((p, k) => (
@@ -252,11 +252,11 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
               ["Shaft OD", "Enquiry / drawing, else last 2 digits of the bearing number x 6.5"],
               ["Shaft weight (kg)", "Shaft OD x Shaft OD x 3.14 x 7.8 x shaft length / 4,000,000"],
               ["Shaft cost", "Shaft weight x metal rate (by the shaft metal). Only when the pipe is Steel (hub); none for a Cast iron pipe (flange)"],
-              ["Margin", "(Pipe + Hub or Flange + Shaft) x Margin % / 100 (40% unless changed). A flange roller has no shaft in it."],
+              ["Value addition", "(Pipe + Hub or Flange + Shaft) x Value addition % / 100 (40% unless changed). A flange roller has no shaft in it."],
               ["Coating cost", "Finished dia x face length x coating rate / 100"],
               ["Coating rate", "Rate card Std or Min, or typed by you"],
               ["Machining", "Machining table: finished dia next size up (up to 150 uses 150)"],
-              ["Total cost", "Pipe + Hub or Flange + Shaft + Margin + Coating + Machining + Sleeve + Other charges; NA if any part is NA"],
+              ["Total cost", "Pipe + Hub or Flange + Shaft + Value addition + Coating + Machining + Sleeve + Other charges; NA if any part is NA"],
             ] as [string, string][]).map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}
           </tbody></table></Shut>
           <div style={{ display: "grid", gap: 8 }}>
@@ -279,7 +279,7 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
             </tbody></table></div></Shut>
             <Shut title="Metal rates and shaft rule"><table className="tbl"><tbody>
               {T.metalRates.map((m) => <tr key={m.metal}><td>{m.metal === "Cast iron hub" ? "Cast iron, hub only" : m.metal}{m.metal === "Cast iron" ? " (pipe, shaft, flange)" : ""}</td><td>Rs {m.rate} / kg</td></tr>)}
-              <tr><td>Margin</td><td>40% (changeable)</td></tr>
+              <tr><td>Value addition</td><td>40% (changeable)</td></tr>
               <tr><td>Bearing number (no drawing value)</td><td>Shaft OD = last 2 digits x 6.5 (23248K: 48 x 6.5 = 312)</td></tr>
               <tr><td>No bearing size, no drawing</td><td>Ask sales / technical manager</td></tr>
             </tbody></table></Shut>

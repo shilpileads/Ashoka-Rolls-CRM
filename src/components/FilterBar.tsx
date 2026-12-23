@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import CompanyPickBox from "@/components/CompanyPickBox";
 
 interface Opt { key: string; label: string }
 type Counts = Record<string, Record<string, number>>;
@@ -249,17 +250,8 @@ export default function FilterBar(p: FilterBarProps) {
         {/* find a company */}
         {p.clients && (
           <div className="w-44 flex-none">
-            <input
-              list="client-options" placeholder="Find a company…"
-              className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-[12px] text-stone-950 placeholder:text-stone-600 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
-              onChange={(e) => {
-                const hit = p.clients!.find((cl) => cl.name.toLowerCase() === e.target.value.trim().toLowerCase());
-                if (hit && !on("client", String(hit.id))) { toggle("client", String(hit.id)); e.target.value = ""; }
-              }}
-            />
-            <datalist id="client-options">
-              {p.clients.map((cl) => <option key={cl.id} value={cl.name} label={cl.in_tally === undefined ? undefined : cl.in_tally ? "● Client" : "○ Lead"} />)}
-            </datalist>
+            <CompanyPickBox clients={p.clients} placeholder="Find a company…" className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-[12px] text-stone-950 placeholder:text-stone-600 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+              onPick={(hit) => { if (!on("client", String(hit.id))) toggle("client", String(hit.id)); }} />
           </div>
         )}
       </div>

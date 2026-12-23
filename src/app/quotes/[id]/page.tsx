@@ -1,5 +1,6 @@
 import Link from "@/components/NoPrefetchLink";
 import MadeFromBox from "@/components/MadeFromBox";
+import InternalNote from "@/components/InternalNote";
 import { shownNo } from "@/lib/enqno";
 import { notFound, redirect } from "next/navigation";
 import { one, query } from "@/lib/db";
@@ -18,6 +19,8 @@ import { btnGhost, fmtDate, inputCls } from "@/components/ui";
 import { inrPlain } from "@/lib/costing";
 import { usdFmt } from "@/lib/currency";
 import { printLines } from "@/lib/quoteLines";
+import { ensureQuoteExtras } from "@/lib/quoteExtras";
+import { quoteBarData } from "@/lib/quoteBar";
 
 interface Q {
   id: number; quote_no: string; revision: number; quote_date: string; enquiry_id: number; status: string;
@@ -41,6 +44,16 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const err = sp.err;
   const draft = sp.draft === "1";
+  const mailNote = draft ? ((await ensureQuoteExtras().then(() => one<{ n: string | null }>("SELECT mail_note AS n FROM quotes WHERE id=$1", [id])).catch(() => null))?.n ?? null) : null;
+  // reply all: whoever wrote the client's newest mail goes To, everyone else who was on it goes Cc, ticked automatically
+  const bar = draft ? await quoteBarData(id).catch(() => null) : null;
+  const sp2 = (t: string | null | undefined) => (t ?? "").split(/[,;\s]+/).filter((x) => x.includes("@"));
+  const replyTo = bar ? [...bar.people.filter((p) => p.main).map((p) => p.email), ...sp2(bar.toDefault)] : [];
+  const replyCc = bar ? [...bar.people.filter((p) => p.on_enq && !p.main).map((p) => p.email), ...sp2(bar.ccDefault)].filter((x) => !replyTo.some((t) => t.toLowerCase() === x.toLowerCase())) : [];
+  const storedDrivePdf = await one<{ id: number }>(
+    "SELECT id FROM generated_pdf_files WHERE entity_type='quote' AND entity_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    [id],
+  );
   const q = await one<Q>(
     `SELECT q.id, q.quote_no, q.revision, q.quote_date::text AS quote_date, q.enquiry_id, q.status, q.attn, q.salutation,
             q.subtotal::float8 AS subtotal, q.gst_pct::float8 AS gst_pct, q.validity, q.delivery, q.rate_terms, q.payment_terms, q.extra_terms,
@@ -55,10 +68,6 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
      LEFT JOIN contacts ct ON ct.id=e.contact_id LEFT JOIN app_users ab ON ab.id=q.approved_by LEFT JOIN app_users hm ON hm.id=q.handed_to
      WHERE q.id=$1`, [id]);
   if (!q) notFound();
-  const storedDrivePdf = await one<{ id: number }>(
-    "SELECT id FROM generated_pdf_files WHERE entity_type='quote' AND entity_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",
-    [id],
-  );
   // not sent yet: the quotation page IS the editor, with the download / WhatsApp / approve / send bar on top
   if (!q.sent_at && !q.own_pdf && q.status !== "sent" && q.status !== "rejected" && q.status !== "superseded") redirect(`/enquiries/${q.enquiry_id}/quote?edit=${id}${err ? `&err=${encodeURIComponent(err)}` : ""}`);
   const lines = await query<{ line_no: number; description: string; qty: number; unit_price: number; dia: string | null; fl: string | null }>(
@@ -122,9 +131,9 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <PrintButton label="Print" href={`/quotes/${q.id}/pdf`} />
+              {storedDrivePdf && <a className={btnGhost} href={`/api/generated-pdf/quote/${q.id}`} target="_blank" rel="noreferrer">Stored PDF</a>}
               <a className={btnGhost} href={`/quotes/${q.id}/pdf`} target="_blank">PDF</a>
               <a className={btnGhost} href={`/quotes/${q.id}/pdf?dl=1`} download title="Saves the quotation PDF to your computer">Download PDF</a>
-              {storedDrivePdf && <a className={btnGhost} href={`/api/generated-pdf/quote/${q.id}`} target="_blank" rel="noreferrer">Stored PDF</a>}
               {unsentApp
                 ? <Link className={btnGhost} title="Not sent yet: change anything in it, same number" href={`/enquiries/${q.enquiry_id}/quote?edit=${q.id}`}>Edit quotation</Link>
                 : null}
@@ -135,6 +144,7 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
         </div>
 
         <MadeFromBox quoteId={q.id} value={madeFrom} />
+        <InternalNote quoteId={q.id} initial={(await one<{ n: string | null }>("SELECT internal_notes AS n FROM quotes WHERE id=$1", [q.id]))?.n ?? ""} />
 
         {q.ai_notes && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
@@ -154,12 +164,13 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
             <h2 className="text-sm font-semibold text-stone-950">Email to the client from {SEND_AS}{emailed ? " (it already went: this sends it again, nothing else changes)" : ""}</h2>
             {!gmailConfigured() && <div className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">Gmail is not connected yet, so Send will not work.</div>}
             <MailRecipients
-              defaultTo={q.contact_email ?? people.find((p) => p.main)?.email ?? (people.length === 1 && email2s.length <= 1 ? people[0].email : "")}
+              defaultTo={replyTo.length ? [...new Set(replyTo)].join(", ") : (q.contact_email ?? people.find((p) => p.main)?.email ?? (people.length === 1 && email2s.length <= 1 ? people[0].email : ""))}
+              defaultCc={[...new Set(replyCc)].join(", ")}
               people={[...people.map((p) => ({ email: p.email, name: p.name, designation: p.designation, on: p.on_enq })), ...email2s.map((p) => ({ email: p.email, name: p.name, designation: p.designation, on: p.on_enq }))]} />
             <MailContactAdd clientId={q.client_id} />
-            <MailThreadChoice defaultKey={trailInfo.defaultKey} others={trailInfo.others.map((o) => ({ key: o.key, subject: o.subject, title: "", hint: `${o.subject}${o.about ? " · from " + o.about : ""}${o.sentAt ? " · " + fmtDate(o.sentAt.slice(0, 10)) : ""}` }))} fallbackSubject={`Quotation ${q.quote_no}${q.revision > 0 ? " (Revised)" : ""} — ${q.client_name}`}
+            <MailThreadChoice defaultKey={mailNote && trailInfo.options.some((o) => o.key === "client") ? "client" : trailInfo.defaultKey} others={trailInfo.others.map((o) => ({ key: o.key, subject: o.subject, title: "", hint: `${o.subject}${o.about ? " · from " + o.about : ""}${o.sentAt ? " · " + fmtDate(o.sentAt.slice(0, 10)) : ""}` }))} fallbackSubject={`Quotation ${q.quote_no}${q.revision > 0 ? " (Revised)" : ""} — ${q.client_name}`}
               options={trailInfo.options.map((o) => ({ key: o.key, subject: o.subject, title: o.key === "client" ? "The client's newest mail" : "The earlier quotation thread", hint: `${o.subject}${o.about ? " · from " + o.about : ""}${o.sentAt ? " · " + fmtDate(o.sentAt.slice(0, 10)) : ""}` }))} />
-            <MailBody quoteId={q.id} initial={[
+            <MailBody quoteId={q.id} initial={mailNote ? mailNote : [
               q.salutation ?? "Dear Sir,", "",
               `Please find attached our ${q.revision > 0 ? "revised " : ""}quotation ${q.quote_no} dated ${fmtDate(q.quote_date)} for:`, "",
               ...lines.map((l) => `${l.line_no}. ${l.description.split("\n")[0]}${l.dia || l.fl ? ` - ${l.dia ? `Dia ${Number(l.dia)}` : ""}${l.fl ? ` x ${Number(l.fl)} mm` : ""}` : ""} - Qty ${Number(l.qty)}`), "",
