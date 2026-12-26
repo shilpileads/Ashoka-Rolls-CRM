@@ -11,12 +11,13 @@ export function workOfLine(l: Pick<CostLine, "kind" | "option" | "jobTypes">): s
   return type ? `Job work: ${type}` : "Job work (type not chosen on the sheet)";
 }
 
-export function costingMessage(company: string, lines: CostLine[], url: string): string {
+export function costingMessage(company: string, lines: CostLine[], url: string, brief: string[] = []): string {
   const rs = (v: number) => "Rs " + Math.round(v).toLocaleString("en-IN");
   return [`*Costing sheet for approval*`, company,
     ...lines.flatMap((l) => ["",
       `• ${[l.roller ?? "Roller", l.dia && l.fl ? `${Math.round(l.dia)} x ${Math.round(l.fl)}` : ""].filter(Boolean).join(" ")}`,
       `*${workOfLine(l)}*`,
       `${rs(l.total)} (one roller)${l.status === "approved" ? " - approved" : ""}`]),
+    ...(brief.length ? ["", "*Client enquiry*", ...brief.map((b) => `• ${b}`), "(client drawings are on the link, below the costing)"] : []),
     "", "Tap to see it and press Approve:", url].join("\n");
 }

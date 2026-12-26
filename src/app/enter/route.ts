@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const host = (req.headers.get("host") ?? "").toLowerCase().replace(/:\d+$/, "");
   const there = (path: string) => NextResponse.redirect(new URL(path, `http://${req.headers.get("host")}`), 303);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(host) || u.searchParams.get("key") !== pcKey()) return there("/login");
+  if (u.searchParams.get("key") !== pcKey() || !["localhost", "127.0.0.1", "[::1]"].includes(host)) return there("/login");
   const me = await one<{ id: number; name: string; role: string }>("SELECT id, name, role FROM app_users WHERE role='admin' AND active ORDER BY (name ILIKE 'shilpi%') DESC, id LIMIT 1");
   if (!me) return there("/login");
   const res = there("/desk");

@@ -25,7 +25,7 @@ export async function POST(req: Request) {
         path: String(b.path ?? ""), name: String(b.name ?? "quotation.pdf"), company: String(b.company ?? ""), enquiryId: b.enquiryId ? Number(b.enquiryId) : null,
         quoteNo: String(b.quoteNo ?? ""), date: String(b.date ?? ""), total: b.total != null && Number.isFinite(Number(b.total)) ? Number(b.total) : null,
         work: b.work === "new_roll" ? "new_roll" : "job_work", managerId: b.managerId ? Number(b.managerId) : null, note: String(b.note ?? ""), userId: me?.id ?? null,
-        enquiryDate: String(b.enquiryDate ?? ""), source: String(b.source ?? ""), message: String(b.message ?? ""), allowDuplicate: b.allowDuplicate === true, revisionReason: String(b.revisionReason ?? ""),
+        enquiryDate: String(b.enquiryDate ?? ""), source: String(b.source ?? ""), message: String(b.message ?? ""), allowDuplicate: b.allowDuplicate === true, alreadySent: b.alreadySent === true, revisionReason: String(b.revisionReason ?? ""),
       });
       return NextResponse.json({ ok: true, ...r });
     }

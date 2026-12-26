@@ -11,6 +11,7 @@ import { listAddresses } from "@/lib/addresses";
 import { readSavedEnquiry } from "@/lib/enquiryReader";
 import { docHref } from "@/lib/files";
 import { drawingKey, hiddenDrawingKeys, NOT_A_DRAWING_FILE } from "@/lib/hiddenDrawings";
+import ClientEnquiryBrief from "@/components/ClientEnquiryBrief";
 import NewRollDashboard from "@/components/costdash/NewRollDashboard";
 import JobWorkDashboard from "@/components/costdash/JobWorkDashboard";
 import NewRollClean from "@/components/costdash/NewRollClean";
@@ -120,6 +121,7 @@ export default async function CostingPage({ params, searchParams }: { params: Pr
       <div className="mx-auto max-w-[1500px]">
         <CostingColumns key={`col-${id}-${rollId}`} mdLink={shareKeyOk(await headers())} kind={probe.kind} tables={tables} initial={probe.kind === "new_roll" ? nrInit : jwInit} initialTyped={typed} bar={bar} company={header.client}
           roller={[rc?.roller, own2.dia && own2.fl ? `${own2.dia} × ${own2.fl} mm` : "", rc?.coating, probe.kind === "new_roll" ? "New roller" : "Job work"].filter(Boolean).join(" · ")} />
+        <ClientEnquiryBrief enquiryId={id} />
       </div>
     );
   }
@@ -128,6 +130,7 @@ export default async function CostingPage({ params, searchParams }: { params: Pr
       {probe.kind === "new_roll"
         ? <NR key={`nr-${id}-${rollId}-${reset}-${clean}`} tables={tables} initial={nrInit} initialTyped={typed} bar={bar} picked={p.pickedNote} />
         : <JW key={`jw-${id}-${rollId}-${reset}-${clean}`} tables={tables} initial={jwInit} initialTyped={typed} bar={bar} picked={p.pickedNote} />}
+      <ClientEnquiryBrief enquiryId={id} />
       <div className="mt-2 text-[12px] text-stone-600">
         {kept.length ? <a className="mr-4 font-semibold underline" href={`/enquiries/${id}/costing${rollId ? `?roll=${rollId}` : ""}`}>← Back to the columns view</a> : null}
         {saved ? <a className="underline" href={`/enquiries/${id}/costing?${rollId ? `roll=${rollId}&` : ""}${clean ? "view=clean&" : ""}reset=1`} title="Throws away what was typed on this costing and reads the enquiry again">Read the enquiry again (clears typed values)</a> : null}

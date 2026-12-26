@@ -1,11 +1,11 @@
 import { syncMail, mailState, waiting } from "@/lib/mailSync";
-import { gmailConfigured } from "@/lib/gmail";
+import { gmailConfigured, callsLastHour } from "@/lib/gmail";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function GET() {
-  return Response.json({ connected: gmailConfigured(), ...mailState(), waiting: await waiting() });
+  return Response.json({ connected: gmailConfigured(), ...mailState(), callsLastHour: callsLastHour(), waiting: await waiting() });
 }
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { since?: string };

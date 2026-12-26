@@ -25,6 +25,7 @@ export default function QuoteActions({ d }: { d: BarData }) {
   const mark = async (what: "md" | "mgr" | "client") => { setBusy("mark"); await markDone(d.quoteId, what, via, day); setBusy(""); router.refresh(); };
   const back = `${path}?edit=${d.quoteId}`;
   const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
   const [open, setOpen] = useState<"" | "client" | "mdphone" | "mgrphone">("");
   const canApprove = ["draft", "pending_approval", "changes_requested"].includes(d.status);
   const approved = ["approved", "with_manager", "sent"].includes(d.status);
@@ -42,7 +43,8 @@ export default function QuoteActions({ d }: { d: BarData }) {
       const text = await waText(d.quoteId, who, link);
       router.refresh(); // the tick and the journey update right away
       if (win) win.location.href = wa(person.phone, text); else window.location.href = wa(person.phone, text);
-    } catch { win?.close(); }
+      setErr("");
+    } catch { win?.close(); setErr("This page is out of date (the app was updated while it was open). Press Ctrl+F5 to reload the page, then press the button again."); }
     setBusy("");
   };
 
@@ -61,6 +63,7 @@ export default function QuoteActions({ d }: { d: BarData }) {
 
   return (
     <div className="mb-3 space-y-2 rounded-xl border border-stone-300 bg-white p-3 shadow-sm">
+      {err && <div className="rounded-md bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{err}</div>}
       <div className="flex flex-wrap items-center gap-2">
         <a href={`/quotes/${d.quoteId}/pdf?dl=1`} download className={hot}>Download PDF</a>
         <button type="button" disabled={!!busy} onClick={() => whatsapp("mgr")} className={d.done.mgr ? green : btn} title="Opens WhatsApp to the sales manager with the message and the PDF link">{d.done.mgr ? "Send to sales manager again" : "Send to sales manager"}<Tick on={d.done.mgr} /></button>

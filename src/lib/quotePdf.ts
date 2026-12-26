@@ -6,7 +6,6 @@ import { ensureQuoteExtras } from "./quoteExtras";
 import { sentQuoteFile } from "./quoteSentFile";
 import { usdFmt } from "./currency";
 import { printLines } from "./quoteLines";
-import { storeGeneratedPdf } from "./drivePdf";
 
 const inr = (v: number) => Math.round(v).toLocaleString("en-IN");
 const fmt = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, ".");
@@ -22,7 +21,7 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
     `SELECT q.quote_no, q.revision, q.quote_date::text AS quote_date, q.attn, q.salutation, q.gst_pct::float8 AS gst_pct,
             q.validity, q.delivery, q.rate_terms, q.payment_terms, q.extra_terms, q.intro_text, q.closing_text, q.free_blocks, q.more_sales,
             u.address AS unit_address, u.gst_no AS unit_gst, u.email AS unit_email,
-            COALESCE(NULLIF(q.bill_to_name,''), c.name) AS client_name, c.id AS client_id, c.city, c.state, q.bill_to_place, q.show_total, q.mfg, q.gst_terms, COALESCE(NULLIF(q.sales_name,''), m.name) AS mgr_name, COALESCE(NULLIF(q.sales_phone,''), m.phone) AS mgr_phone, (SELECT u.title FROM app_users u WHERE lower(u.name)=lower(COALESCE(NULLIF(q.sales_name,''), m.name)) LIMIT 1) AS mgr_title
+            COALESCE(NULLIF(q.bill_to_name,''), c.name) AS client_name, c.city, c.state, q.bill_to_place, q.show_total, q.mfg, q.gst_terms, COALESCE(NULLIF(q.sales_name,''), m.name) AS mgr_name, COALESCE(NULLIF(q.sales_phone,''), m.phone) AS mgr_phone, (SELECT u.title FROM app_users u WHERE lower(u.name)=lower(COALESCE(NULLIF(q.sales_name,''), m.name)) LIMIT 1) AS mgr_title
      FROM quotes q JOIN enquiries e ON e.id=q.enquiry_id JOIN clients c ON c.id=e.client_id LEFT JOIN units u ON u.id=q.unit_id LEFT JOIN app_users m ON m.id=e.sales_manager_id WHERE q.id=$1`, [id]);
   if (!q) return null;
   const lines = await printLines(id);
@@ -147,8 +146,10 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
   if (q.extra_terms) termsH += 4 + doc.heightOfString(String(q.extra_terms), { width: R - txNeed - 6 });
   let mfgH = 0;
   if (mfgNeed.length) { mfgH = 20 * sc; for (const m of mfgNeed) mfgH += 4 + doc.font("Helvetica-Bold").heightOfString(m, { width: 250 }); }
-  const signNeed = 100 * sc;
-  const freeH = fb.filter((b) => b.at !== "greeting").reduce((a, b) => a + doc.font("Helvetica").fontSize(10 * sc).heightOfString(b.text, { width: W - 12 }) + 8, 0);
+  const endBlocks = fb.filter((b) => b.at === "end");
+  // a long specification at the end may run on to the next page, so only the sign-off is reserved when there is none
+  const signNeed = endBlocks.length ? 20 * sc : 100 * sc;
+  const freeH = fb.filter((b) => b.at !== "greeting" && b.at !== "end").reduce((a, b) => a + doc.font("Helvetica").fontSize(10 * sc).heightOfString(b.text, { width: W - 12 }) + 8, 0);
   if (y + 6 + freeH + Math.max(termsH, mfgH) + 40 + signNeed > 762) { closeSegment(y); doc.addPage(); y = 40; segTop = 40; headTop = 40; } else y = Math.max(y, headTop + 28 + 170);
   const bodyEnd = y; hline(bodyEnd);
   if (segTop === 40 && headTop === 40) { /* terms page: box starts at the top */ }
@@ -176,10 +177,43 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
   ty = Math.max(doc.y, leftEnd) + 8; hline(ty);
   for (const b of fb.filter((x) => x.at === "terms")) { doc.font("Helvetica").fontSize(10 * sc).fillColor("#000").text(b.text, L + 6, ty + 5, { width: W - 12 }); ty = doc.y + 6; hline(ty); }
   doc.fillColor(GREEN).text(String(q.closing_text || "We appreciate the opportunity to quote and look forward to your valuable order."), L + 6, ty + 5, { width: W - 12 });
-  for (const b of fb.filter((x) => x.at === "end")) doc.font("Helvetica").fontSize(10 * sc).fillColor("#000").text(b.text, L + 6, doc.y + 6, { width: W - 12 });
-  const boxEnd = doc.y + 5; hline(boxEnd);
-  vline(L, headTop === 40 ? 40 : segTop, boxEnd); vline(R, headTop === 40 ? 40 : segTop, boxEnd);
-  hline(headTop === 40 ? 40 : top);
+  // the specification at the end continues straight on from the terms; when it reaches the bottom of the page the box is closed and carried on at the top of the next page
+  let boxTopY = headTop === 40 ? 40 : segTop, topLineY = headTop === 40 ? 40 : top;
+  let ey = doc.y + 6;
+  const closeBox = (yy: number) => { hline(yy); vline(L, boxTopY, yy); vline(R, boxTopY, yy); hline(topLineY); };
+  for (const b of endBlocks) {
+    doc.font("Helvetica").fontSize(10 * sc).fillColor("#000");
+    const lh = doc.currentLineHeight(true);
+    // a block that uses **bold** marks prints as a specification: bold headings, "- " points indented, "Label<tab>: value" lines in two columns, a little air between parts
+    const rich = b.text.includes("**"); let prevKv = false;
+    for (const para of b.text.split("\n")) {
+      const clean = para.replace(/\*\*/g, "");
+      const isBul = rich && /^\s*- /.test(clean);
+      const ind = isBul ? 14 : 0;
+      const isHead = rich && !clean.includes("\t") && /^\*\*/.test(para.trim());
+      const kv = rich && clean.includes("\t");
+      const anyBold = rich && para.includes("**");
+      doc.font(anyBold ? "Helvetica-Bold" : "Helvetica").fontSize(10 * sc);
+      const ph = para === "" || kv ? lh : doc.heightOfString(clean.trim(), { width: W - 12 - ind });
+      const pre = (isHead || (prevKv && !kv)) && ey > 60 ? 4 : 0; prevKv = kv;
+      if (ey + pre + ph > 748) { closeBox(ey + 5); doc.addPage(); boxTopY = 40; topLineY = 40; ey = 46; doc.font("Helvetica").fontSize(10 * sc).fillColor("#000"); } else ey += pre;
+      if (para === "") { ey += lh; continue; }
+      if (!rich) { doc.text(para, L + 6, ey, { width: W - 12 }); ey = doc.y; continue; }
+      if (kv) {
+        const [lab, val] = clean.split("\t");
+        doc.font(anyBold ? "Helvetica-Bold" : "Helvetica").text(lab, L + 6, ey, { width: 150, lineBreak: false });
+        doc.text(val, L + 6 + 150, ey, { width: W - 12 - 150 }); ey = doc.y + 0.5; continue;
+      }
+      const segs = para.split("**").map((t, i) => ({ t, bold: i % 2 === 1 })).filter((x) => x.t !== "");
+      segs.forEach((sg, i) => { doc.font(sg.bold ? "Helvetica-Bold" : "Helvetica"); doc.text(i === 0 ? sg.t.replace(/^\s+/, "") : sg.t, i === 0 ? L + 6 + ind : undefined, i === 0 ? ey : undefined, i === 0 ? { width: W - 12 - ind, continued: i < segs.length - 1 } : { continued: i < segs.length - 1 }); });
+      ey = doc.y + (isBul ? 1 : 2.5);
+    }
+    ey += 6;
+  }
+  let boxEnd = (endBlocks.length ? ey - 6 : doc.y) + 5;
+  if (endBlocks.length) { closeBox(boxEnd); } else { hline(boxEnd); vline(L, boxTopY, boxEnd); vline(R, boxTopY, boxEnd); hline(topLineY); }
+  // the sign-off needs room under the box; if the page is full it starts a fresh one
+  if (boxEnd + 14 + 100 * sc > 762) { doc.addPage(); boxEnd = 26; }
 
   // sign-off
   let sy = boxEnd + 14;
@@ -219,7 +253,5 @@ export async function quotePdf(id: number): Promise<{ filename: string; buffer: 
   const { quoteMail } = await import("./quoteMail");
   const mail = await quoteMail(id).catch(() => null);
   const named = mail?.subject.replace(/[\/:*?"<>|]+/g, "-").replace(/\s+-\s+-\s+/g, " - ").replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7E]/g, "").replace(/\s+/g, " ").trim().slice(0, 180); // a dash or accent typed in a line must not break the file name
-  const filename = named ? `${named}.pdf` : `${safe}${Number(q.revision) > 0 ? "_Rev" + q.revision : ""}.pdf`;
-  await storeGeneratedPdf("quote", id, Number(q.client_id), filename, buffer);
-  return { filename, buffer };
+  return { filename: named ? `${named}.pdf` : `${safe}${Number(q.revision) > 0 ? "_Rev" + q.revision : ""}.pdf`, buffer };
 }

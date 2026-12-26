@@ -6,6 +6,10 @@ const KEY_PATH = process.env.GOOGLE_SA_KEY ?? path.resolve(process.cwd(), "..", 
 const OAUTH_PATH = process.env.GOOGLE_OAUTH ?? path.resolve(process.cwd(), "..", "secrets", "google-oauth.json");
 export const SEND_AS = process.env.GMAIL_SEND_AS ?? "marketing@ashokarolls.com";
 
+type CG = typeof globalThis & { __gmailCalls?: number[] };
+/** Every Gmail call the app makes is counted, so the real volume can be seen (GET /api/mail/sync shows calls in the last hour). */
+export const countCall = () => { const g = globalThis as CG; const a = (g.__gmailCalls ??= []); a.push(Date.now()); if (a.length > 20000) a.splice(0, 10000); };
+export const callsLastHour = () => ((globalThis as CG).__gmailCalls ?? []).filter((t) => t > Date.now() - 3600_000).length;
 export const gmailConfigured = () => fs.existsSync(OAUTH_PATH) || fs.existsSync(KEY_PATH);
 
 export interface Attachment { filename: string; mime: string; content: Buffer }
@@ -65,7 +69,16 @@ export const extraMailboxes = (): string[] =>
     ? fs.readdirSync(path.dirname(OAUTH_PATH)).map((f) => /^google-oauth-([a-z0-9]+)\.json$/.exec(f)?.[1]).filter((x): x is string => !!x && x !== "client")
     : [];
 
+const tokenCache = new Map<string, { t: string; exp: number }>();
+/** A Google access token lasts an hour: it is reused for 50 minutes instead of asked for again on every call. */
 async function accessToken(scope: string, box = "marketing"): Promise<string> {
+  const k = `${box}|${scope}`; const hit = tokenCache.get(k);
+  if (hit && hit.exp > Date.now()) return hit.t;
+  const t = await accessTokenFresh(scope, box);
+  tokenCache.set(k, { t, exp: Date.now() + 50 * 60_000 });
+  return t;
+}
+async function accessTokenFresh(scope: string, box = "marketing"): Promise<string> {
   if (fs.existsSync(oauthPathFor(box))) {
     const o = JSON.parse(fs.readFileSync(oauthPathFor(box), "utf8")) as { client_id: string; client_secret: string; refresh_token: string };
     const c = new OAuth2Client(o.client_id, o.client_secret);

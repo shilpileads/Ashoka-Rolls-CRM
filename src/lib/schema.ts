@@ -1,10 +1,5 @@
-// One idempotent SQL script. Plain PostgreSQL so it runs on PGlite and hosted databases unchanged.
+// One idempotent SQL script. Plain Postgres so it runs on PGlite (local) and Supabase (hosted) unchanged.
 export const SCHEMA = `
-CREATE TABLE IF NOT EXISTS app_schema_migrations (
-  version int PRIMARY KEY,
-  applied_at timestamptz NOT NULL DEFAULT now()
-);
-
 CREATE TABLE IF NOT EXISTS app_users (
   id serial PRIMARY KEY,
   name text NOT NULL,
@@ -38,21 +33,6 @@ CREATE TABLE IF NOT EXISTS clients (
   notes text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-
-CREATE TABLE IF NOT EXISTS generated_pdf_files (
-  id bigserial PRIMARY KEY,
-  entity_type text NOT NULL CHECK (entity_type IN ('quote', 'pi', 'invoice')),
-  entity_id bigint NOT NULL,
-  client_id int NOT NULL REFERENCES clients(id),
-  sha256 text NOT NULL,
-  drive_file_id text NOT NULL,
-  web_view_link text NOT NULL,
-  filename text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (entity_type, entity_id, sha256)
-);
-CREATE INDEX IF NOT EXISTS generated_pdf_files_latest_idx
-  ON generated_pdf_files(entity_type, entity_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS contacts (
   id serial PRIMARY KEY,
@@ -170,20 +150,12 @@ CREATE TABLE IF NOT EXISTS invoices (
   enquiry_id int NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
   invoice_no text, invoice_date date, amount double precision, pdf_url text
 );
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS settled boolean;
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS open_amount double precision;
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_guid text;
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_source text;
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tally_copy_url text;
-ALTER TABLE invoices ADD COLUMN IF NOT EXISTS mail_msg_id text;
 CREATE TABLE IF NOT EXISTS payments (
   id serial PRIMARY KEY,
   enquiry_id int NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
   invoice_id int REFERENCES invoices(id),
   paid_on date, amount double precision, mode text, reference text
 );
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS tally_guid text;
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS tally_source text;
 
 CREATE TABLE IF NOT EXISTS documents (
   id serial PRIMARY KEY,
@@ -246,6 +218,7 @@ CREATE INDEX IF NOT EXISTS activity_enq_idx ON activity(enquiry_id);
 CREATE INDEX IF NOT EXISTS enquiries_date_idx ON enquiries(enquiry_date);
 CREATE INDEX IF NOT EXISTS enquiries_status_idx ON enquiries(status);
 CREATE INDEX IF NOT EXISTS enquiries_mgr_idx ON enquiries(sales_manager_id);
+CREATE INDEX IF NOT EXISTS clients_tally_idx ON clients(in_tally);
 
 -- Tally: which companies are in the accounting master
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS in_tally boolean NOT NULL DEFAULT false;
@@ -253,7 +226,6 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS not_a_company boolean NOT NULL DEFA
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS manual_hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS name_ok boolean NOT NULL DEFAULT false;
-CREATE INDEX IF NOT EXISTS clients_tally_idx ON clients(in_tally);
 -- live mail: an enquiry-looking mail waits here ('new') until someone creates the enquiry ('created') or dismisses it
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS inbox_status text;
 -- the AI/rule reading of a waiting mail: ai_verdict 'enquiry' | 'not', ai_why = a few plain words shown next to the mail
@@ -268,19 +240,11 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS lead_bucket text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_name text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_units text;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tally_match text;
-ALTER TABLE clients ADD COLUMN IF NOT EXISTS ai_verdict text;
-ALTER TABLE clients ADD COLUMN IF NOT EXISTS ai_reason text;
-ALTER TABLE clients ADD COLUMN IF NOT EXISTS industry_src text;
 CREATE TABLE IF NOT EXISTS client_aliases (
   id serial PRIMARY KEY,
   client_id int NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
   alias text NOT NULL,
   UNIQUE (client_id, alias)
-);
-CREATE TABLE IF NOT EXISTS client_industry_ai (
-  client_id int PRIMARY KEY,
-  result jsonb NOT NULL,
-  made_at timestamptz DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS tally_suggestions (
   id serial PRIMARY KEY,
@@ -463,7 +427,6 @@ ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS notes text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS delivery_terms text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_terms text;
 ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
-ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ai_read_at timestamptz;
 
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS po_id int REFERENCES purchase_orders(id) ON DELETE SET NULL;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS quote_id int REFERENCES quotes(id) ON DELETE SET NULL;
@@ -496,43 +459,8 @@ ALTER TABLE quotes ADD COLUMN IF NOT EXISTS made_from text;   -- 'costing' (made
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS title text;
 CREATE TABLE IF NOT EXISTS mail_reads (gmail_msg_id text PRIMARY KEY, result jsonb NOT NULL, read_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE mail_reads ADD COLUMN IF NOT EXISTS brief jsonb;
-CREATE TABLE IF NOT EXISTS mail_ai_read (
-  thread_hex text PRIMARY KEY,
-  nmsg int NOT NULL,
-  read jsonb NOT NULL,
-  at timestamptz DEFAULT now(),
-  model text
-);
-CREATE TABLE IF NOT EXISTS mail_action_done (
-  thread_hex text NOT NULL,
-  label text NOT NULL,
-  ok boolean NOT NULL,
-  why text,
-  at timestamptz DEFAULT now(),
-  PRIMARY KEY (thread_hex, label)
-);
-ALTER TABLE mail_action_done ADD COLUMN IF NOT EXISTS msgs text;
-CREATE TABLE IF NOT EXISTS mail_block (
-  pattern text PRIMARY KEY,
-  reason text,
-  added_at timestamptz DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS mail_guess_unlinked (
-  gmail_msg_id text,
-  enquiry_id int,
-  matched_by text,
-  thread_hex text,
-  at timestamptz DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS mail_label_state2 (
-  thread_hex text PRIMARY KEY,
-  applied jsonb NOT NULL DEFAULT '[]',
-  manual_stage text,
-  at timestamptz DEFAULT now()
-);
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS binned_at timestamptz;
 ALTER TABLE emails ADD COLUMN IF NOT EXISTS arrived_to text;
-ALTER TABLE emails ADD COLUMN IF NOT EXISTS ai_cat text;
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_at timestamptz;
 CREATE OR REPLACE FUNCTION enq_assigned() RETURNS trigger AS $$
 BEGIN
@@ -633,7 +561,6 @@ ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS sent_via text;       -- e
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS sent_on date;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS source text DEFAULT 'app';
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
-ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS ai_read_at timestamptz;
 ALTER TABLE proforma_invoices ADD COLUMN IF NOT EXISTS details_json text;           -- every other field of an uploaded PI (reference, tax split, payment, bank, extra fields)
 CREATE TABLE IF NOT EXISTS pi_lines (
   id serial PRIMARY KEY, pi_id int NOT NULL REFERENCES proforma_invoices(id) ON DELETE CASCADE,
@@ -772,7 +699,7 @@ ALTER TABLE app_users ADD COLUMN IF NOT EXISTS must_change boolean NOT NULL DEFA
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_login timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS app_users_username ON app_users (lower(username)) WHERE username IS NOT NULL;
 
--- company names are found whatever the dots, spaces, dashes or '&' (mp board finds M.P BOARD AND PAPER MILL)
+-- name search that ignores dots, spaces, dashes and "&" vs "and": "mp board" and "m p board" find "M.P. Board And Paper Mill"
 CREATE OR REPLACE FUNCTION name_match(hay text, q text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $fn$
   SELECT COALESCE(hay ILIKE q, false)
       OR COALESCE(replace(hay,'.','') ILIKE q, false)
@@ -781,5 +708,4 @@ CREATE OR REPLACE FUNCTION name_match(hay text, q text) RETURNS boolean LANGUAGE
   FROM (SELECT regexp_replace(replace(lower(coalesce(q,'')),'&','and'),'[^a-z0-9]+','','g') AS cq,
                regexp_replace(replace(lower(coalesce(hay,'')),'&','and'),'[^a-z0-9]+','','g') AS ch) x
 $fn$;
-ALTER TABLE quotes ADD COLUMN IF NOT EXISTS mail_note text;
 `;
