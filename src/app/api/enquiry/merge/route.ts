@@ -13,8 +13,7 @@ export async function POST(req: Request) {
     const db = await getDb();
     const both = (await db.query<{ id: number; client_id: number }>("SELECT id, client_id FROM enquiries WHERE id = ANY($1::int[])", [[a, b]])).rows;
     if (both.length !== 2) return Response.json({ error: "Enquiry not found." }, { status: 404 });
-    await db.query("BEGIN");
-    try { await mergeEnquiryRows(db as never, a, b); await db.query("COMMIT"); } catch (e) { await db.query("ROLLBACK"); throw e; }
+    await db.transaction((tx) => mergeEnquiryRows(tx, a, b));
     clearCache();
     return Response.json({ ok: true, into: b, sameCompany: both[0].client_id === both[1].client_id });
   } catch (e) {

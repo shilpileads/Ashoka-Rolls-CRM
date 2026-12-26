@@ -1,6 +1,4 @@
-import type { PGlite } from "@electric-sql/pglite";
-
-export interface DbConnection {
+export interface DbQuery {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
 
@@ -45,7 +43,7 @@ const RECOAT: R[] = [
 export const SECTIONS = ["Forming Section", "Press Section", "Drying Section", "Size Press Section", "Reel Section", "Any Section"];
 
 /** One-off data fixes, each guarded by a settings flag so they never re-apply. */
-export async function migrate(db: DbConnection | PGlite): Promise<void> {
+export async function migrate(db: DbQuery): Promise<void> {
   // names that are not a company (web domains, mailing relays, sentence fragments, "Unknown — ..." rows, our own name)
   const NOISE = String.raw`(
       name ~* '^[a-z0-9._-]+\.[a-z]{2,}(\.[a-z]{2})?$' OR name ~* '^[a-z0-9._-]+\.[a-z0-9.-]+\.[a-z]{2,}$' OR name LIKE '%@%'
@@ -106,7 +104,7 @@ export async function migrate(db: DbConnection | PGlite): Promise<void> {
   }
 }
 
-export async function seedIfEmpty(db: DbConnection | PGlite): Promise<void> {
+export async function seedIfEmpty(db: DbQuery): Promise<void> {
   const c = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM units");
   if (c.rows[0].n > 0) return;
 

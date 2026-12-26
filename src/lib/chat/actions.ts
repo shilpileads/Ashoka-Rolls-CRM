@@ -220,7 +220,7 @@ export async function execute(action: string, a: A): Promise<{ text: string; und
       return { text: "Enquiry updated.", undo: { kind: "restore_enquiry", id, before }, link: `/enquiries/${id}` };
     }
     case "merge_enquiry": {
-      const u = await (async () => { await db.query("BEGIN"); try { const r = await mergeEnquiryRows(db as never, Number(a.from_enquiry_id), Number(a.into_enquiry_id)); await db.query("COMMIT"); return r; } catch (e) { await db.query("ROLLBACK"); throw e; } })();
+      const u = await db.transaction((tx) => mergeEnquiryRows(tx, Number(a.from_enquiry_id), Number(a.into_enquiry_id)));
       clearCache();
       return { text: "Merged.", undo: { kind: "merge_enquiry", u }, link: `/enquiries/${Number(a.into_enquiry_id)}` };
     }
@@ -284,7 +284,7 @@ export async function undo(u: A): Promise<string> {
       break;
     case "restore_quote": await run("UPDATE quotes SET status=$2, sent_at=$3::timestamptz, sent_to=$4 WHERE id=$1", [id, u.status, u.sent_at, u.sent_to]); break;
     case "restore_enquiry": { const b = u.before as A; await run("UPDATE enquiries SET status=$2, lost_reason=$3, sales_manager_id=$4, source=$5, enquiry_date=$6::date, enquiry_type=$7 WHERE id=$1", [id, b.status, b.lost_reason, b.sales_manager_id, b.source, b.enquiry_date, b.enquiry_type]); break; }
-    case "merge_enquiry": { await undoMergeEnquiry(await getDb() as never, u.u as never); break; }
+    case "merge_enquiry": { await undoMergeEnquiry(await getDb(), u.u as never); break; }
     case "delete_po": { await run("DELETE FROM purchase_orders WHERE id=$1", [id]); const b = u.before as A; await run("UPDATE enquiries SET stage=$2, status=$3 WHERE id=$1", [Number(u.enquiry), b.stage, b.status]); break; }
     case "delete_payment": await run("DELETE FROM payments WHERE id=$1", [id]); await run("UPDATE enquiries SET stage=$2 WHERE id=$1", [Number(u.enquiry), (u.before as A).stage]); break;
     case "delete_user": await run("DELETE FROM app_users WHERE id=$1", [id]); break;

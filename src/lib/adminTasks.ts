@@ -62,9 +62,7 @@ export const TASKS: Record<string, Task> = {
     const both = (await db.query<{ id: number; client_id: number }>("SELECT id, client_id FROM enquiries WHERE id = ANY($1::int[]) AND duplicate_of IS NULL", [[from, into]])).rows;
     if (both.length !== 2) throw new Error("one of the enquiries does not exist (or is already merged / in the Bin)");
     if (both[0].client_id !== both[1].client_id) throw new Error("they belong to different companies: not merged");
-    await db.query("BEGIN");
-    let undo;
-    try { undo = await mergeEnquiryRows(db as never, from, into, { dropSourceRolls: a.drop_source_rolls === true }); await db.query("COMMIT"); } catch (e) { await db.query("ROLLBACK"); throw e; }
+    const undo = await db.transaction((tx) => mergeEnquiryRows(tx, from, into, { dropSourceRolls: a.drop_source_rolls === true }));
     fs.writeFileSync(`C:/AshokaRolls/data/undo-merge-${from}-into-${into}.json`, JSON.stringify(undo));
     const { clearCache } = await import("./cache");
     clearCache();
