@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "only one read-only SELECT is allowed here" }, { status: 400 });
   try {
     const db = await getDb();
-    const rows = await db.transaction(async (tx) => { await tx.query("SET TRANSACTION READ ONLY"); return (await tx.query(sql)).rows; });
+    const rows = await db.transaction(async (tx) => (await tx.query(sql)).rows, { readOnly: true });
     return NextResponse.json({ n: rows.length, rows: rows.slice(0, 500) });
   } catch (e) { return NextResponse.json({ error: String((e as Error).message ?? e).slice(0, 300) }, { status: 400 }); }
 }

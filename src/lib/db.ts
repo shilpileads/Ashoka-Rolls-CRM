@@ -18,7 +18,7 @@ export interface DbSession {
 
 export interface DbConnection extends DbSession {
   exec(sql: string): Promise<void>;
-  transaction<T>(callback: (tx: DbSession) => Promise<T>): Promise<T>;
+  transaction<T>(callback: (tx: DbSession) => Promise<T>, options?: { readOnly?: boolean }): Promise<T>;
 }
 
 type G = typeof globalThis & { __db?: Promise<DbConnection> };
@@ -39,16 +39,18 @@ function pgSession(client: Pool | PoolClient): DbSession {
   };
 }
 
-function pgConnection(pool: Pool): DbConnection {
+function pgConnection(pool: Pool, statementTimeout: number, lockTimeout: number): DbConnection {
   return {
     ...pgSession(pool),
     async exec(sql) {
       await pool.query(sql);
     },
-    async transaction<T>(callback: (tx: DbSession) => Promise<T>) {
+    async transaction<T>(callback: (tx: DbSession) => Promise<T>, options?: { readOnly?: boolean }) {
       const client = await pool.connect();
       try {
-        await client.query("BEGIN");
+        await client.query(options?.readOnly ? "BEGIN READ ONLY" : "BEGIN");
+        await client.query("SELECT set_config('statement_timeout', $1, true)", [`${statementTimeout}ms`]);
+        await client.query("SELECT set_config('lock_timeout', $1, true)", [`${lockTimeout}ms`]);
         const value = await callback(pgSession(client));
         await client.query("COMMIT");
         return value;
@@ -77,12 +79,14 @@ function setting(name: string, fallback: number): number {
 async function openNeon(): Promise<DbConnection> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is required when ASHOKA_DB_TARGET=neon.");
+  const statementTimeout = setting("DB_STATEMENT_TIMEOUT_MS", 60_000);
+  const lockTimeout = setting("DB_LOCK_TIMEOUT_MS", 10_000);
 
   const pool = new Pool({
     connectionString,
     max: setting("DB_POOL_MAX", 5),
     connectionTimeoutMillis: 10_000,
-    options: `-c statement_timeout=${setting("DB_STATEMENT_TIMEOUT_MS", 60_000)} -c lock_timeout=${setting("DB_LOCK_TIMEOUT_MS", 10_000)}`,
+    query_timeout: statementTimeout,
     application_name: "ashoka-rolls-crm",
   });
   pool.on("error", (error) => console.error("Unexpected idle Neon database connection error", error));
@@ -97,7 +101,7 @@ async function openNeon(): Promise<DbConnection> {
     throw error;
   }
 
-  return pgConnection(pool);
+  return pgConnection(pool, statementTimeout, lockTimeout);
 }
 
 async function openLocal(): Promise<DbConnection> {
@@ -116,12 +120,15 @@ async function openLocal(): Promise<DbConnection> {
     async exec(sql) {
       await db.exec(sql);
     },
-    async transaction<T>(callback: (tx: DbSession) => Promise<T>) {
-      return db.transaction((tx) => callback({
-        async query<R = Record<string, unknown>>(sql: string, params: unknown[] = []) {
-          return resultOf(await tx.query<R>(sql, params));
-        },
-      }));
+    async transaction<T>(callback: (tx: DbSession) => Promise<T>, options?: { readOnly?: boolean }) {
+      return db.transaction(async (tx) => {
+        if (options?.readOnly) await tx.query("SET TRANSACTION READ ONLY");
+        return callback({
+          async query<R = Record<string, unknown>>(sql: string, params: unknown[] = []) {
+            return resultOf(await tx.query<R>(sql, params));
+          },
+        });
+      });
     },
   };
 }
