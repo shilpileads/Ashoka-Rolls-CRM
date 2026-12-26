@@ -25,11 +25,10 @@ export async function runReadOnly(sql: string): Promise<QueryTrace> {
   const db = await getDb();
   try {
     const rows = await db.transaction(async (tx) => {
-      await tx.query("SET TRANSACTION READ ONLY");
       await tx.query("SET LOCAL statement_timeout = 8000");
       const r = await tx.query<Record<string, unknown>>(`SELECT * FROM (${s}) AS q LIMIT ${MAX_ROWS_UI + 1}`);
       return r.rows;
-    });
+    }, { readOnly: true });
     return { sql: s, rows: rows.slice(0, MAX_ROWS_UI), truncated: rows.length > MAX_ROWS_UI };
   } catch (e) {
     return { sql: s, rows: [], error: String((e as Error).message ?? e).slice(0, 300) };
