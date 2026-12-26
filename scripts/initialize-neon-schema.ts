@@ -1,8 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
-import type { DbConnection } from "../src/lib/db";
 import { SCHEMA } from "../src/lib/schema";
-import { migrate, seedIfEmpty } from "../src/lib/seed";
+import { migrate, seedIfEmpty, type DbConnection } from "../src/lib/seed";
 
 interface TableRow { table_name: string }
 interface ColumnRow { column_name: string; udt_name: string; is_nullable: string }
