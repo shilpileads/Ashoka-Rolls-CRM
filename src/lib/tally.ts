@@ -190,23 +190,28 @@ export async function mapTally(): Promise<TallyReport> {
 export async function mergeClients(fromId: number, intoId: number) {
   if (fromId === intoId) return;
   const db = await getDb();
-  await db.transaction(async (tx) => {
-    const from = (await tx.query<{ name: string }>("SELECT name FROM clients WHERE id=$1", [fromId])).rows[0];
-    if (!from) return;
-    await tx.query("UPDATE enquiries SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("UPDATE contacts SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("UPDATE emails SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("UPDATE documents SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("UPDATE jobcards SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("UPDATE jw_dispatches SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("DELETE FROM receivables r USING receivables k WHERE r.client_id=$1 AND k.client_id=$2 AND k.as_of=r.as_of", [fromId, intoId]);
-    await tx.query("UPDATE receivables SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
-    await tx.query("INSERT INTO client_aliases (client_id, alias) VALUES ($1,$2) ON CONFLICT DO NOTHING", [intoId, from.name]);
-    await tx.query("UPDATE client_aliases SET client_id=$2 WHERE client_id=$1 AND alias NOT IN (SELECT alias FROM client_aliases WHERE client_id=$2)", [fromId, intoId]);
-    await tx.query(
+  await db.query("BEGIN");
+  try {
+    const from = (await db.query<{ name: string }>("SELECT name FROM clients WHERE id=$1", [fromId])).rows[0];
+    if (!from) { await db.query("ROLLBACK"); return; }
+    await db.query("UPDATE enquiries SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("UPDATE contacts SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("UPDATE emails SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("UPDATE documents SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("UPDATE jobcards SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("UPDATE jw_dispatches SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("DELETE FROM receivables r USING receivables k WHERE r.client_id=$1 AND k.client_id=$2 AND k.as_of=r.as_of", [fromId, intoId]);
+    await db.query("UPDATE receivables SET client_id=$2 WHERE client_id=$1", [fromId, intoId]);
+    await db.query("INSERT INTO client_aliases (client_id, alias) VALUES ($1,$2) ON CONFLICT DO NOTHING", [intoId, from.name]);
+    await db.query("UPDATE client_aliases SET client_id=$2 WHERE client_id=$1 AND alias NOT IN (SELECT alias FROM client_aliases WHERE client_id=$2)", [fromId, intoId]);
+    await db.query(
       `UPDATE clients t SET gst_no = COALESCE(NULLIF(t.gst_no,''), f.gst_no), address = COALESCE(NULLIF(t.address,''), f.address),
               city = COALESCE(NULLIF(t.city,''), f.city), state = COALESCE(NULLIF(t.state,''), f.state), industry = COALESCE(NULLIF(t.industry,''), f.industry)
        FROM clients f WHERE t.id=$2 AND f.id=$1`, [fromId, intoId]);
-    await tx.query("DELETE FROM clients WHERE id=$1", [fromId]);
-  });
+    await db.query("DELETE FROM clients WHERE id=$1", [fromId]);
+    await db.query("COMMIT");
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  }
 }

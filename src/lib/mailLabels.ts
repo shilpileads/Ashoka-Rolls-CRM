@@ -1,7 +1,7 @@
 import { one, query, run } from "./db";
 import { clearCache } from "./cache";
 import { loadReadings } from "./mailRead";
-import { modifyToken } from "./gmail";
+import { modifyToken, countCall } from "./gmail";
 
 /**
  * The chips on a mail thread in marketing@'s Gmail, always in this order (Gmail sorts chips by name, so the leading digit sets the order):
@@ -95,7 +95,11 @@ function viaFor(r: { direction: string; from_addr: string | null; from_name: str
   return null;
 }
 
+let scanPass = 0;
+/** The six action labels (Quotation, PO, PI...) are looked at every 5th pass (about 15 minutes); the Create enquiry label every pass. */
+const actionScanDue = () => scanPass++ % 5 === 0;
 async function gmail(token: string, path: string, init?: RequestInit) {
+  countCall();
   return fetch(`${API}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init?.headers ?? {}) } });
 }
 type Ids = Map<string, string>;
@@ -142,6 +146,20 @@ async function threadsWith(token: string, labelId: string): Promise<string[]> {
   return (((await r.json()) as { threads?: { id: string }[] }).threads ?? []).map((t) => t.id);
 }
 
+let createLabelId: string | null = null;
+/** Light check (1 Gmail call when nothing is labelled): is there a thread carrying "0 Create enquiry" that the app has not acted on yet? Run every ~20 seconds so the enquiry appears within seconds of the label. */
+export async function createLabelPending(): Promise<boolean> {
+  const token = await modifyToken();
+  if (!createLabelId) { const ids = await loadIds(token); if (ids === "no-permission") return false; createLabelId = ids.get(CREATE) ?? null; if (!createLabelId) return false; }
+  const r = await gmail(token, `/threads?labelIds=${encodeURIComponent(createLabelId)}&maxResults=100`);
+  if (r.status === 429) throw new Error(`Gmail list failed: 429 ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) return false;
+  const threads = (((await r.json()) as { threads?: { id: string }[] }).threads ?? []).map((t) => t.id);
+  if (!threads.length) return false;
+  const done = new Set((await query<{ thread_hex: string }>("SELECT thread_hex FROM mail_action_done WHERE label=$1", [CREATE]).catch(() => [])).map((x) => x.thread_hex));
+  return threads.some((t) => !done.has(t)) || !!(await labelledMessages(token, createLabelId).then(async (m) => { if (!m) return false; for (const t of threads) if (done.has(t) && (await labelWork(CREATE, t, m.get(t))) !== "skip") return true; return false; }));
+}
+
 /** The thread already has an enquiry, and the client has sent a NEW request in the same conversation. "0 Create enquiry" on it makes a second enquiry from the client's newest mail:
  *  that mail (with its drawings) starts the new enquiry, and the mails after it in the thread follow it. A mail that already started an enquiry is never made into another. */
 async function createFromLaterMail(hex: string): Promise<{ ok: boolean; why?: string }> {
@@ -166,7 +184,7 @@ async function createFromLaterMail(hex: string): Promise<{ ok: boolean; why?: st
 }
 
 /** Makes the enquiry for a thread, the same way the app's own "create enquiry" button does. */
-async function createFromThread(hex: string): Promise<{ ok: boolean; why?: string }> {
+export async function createFromThread(hex: string): Promise<{ ok: boolean; why?: string }> {
   try {
     const rows = await query<{ gmail_msg_id: string; enquiry_id: number | null; client_id: number | null; subject: string | null; body_text: string | null; from_addr: string | null; from_name: string | null; direction: string; classification: string | null; ai_verdict: string | null }>(
       "SELECT gmail_msg_id, enquiry_id, client_id, subject, body_text, from_addr, from_name, direction, lower(classification) AS classification, ai_verdict FROM emails WHERE thread_hex=$1 ORDER BY sent_at ASC", [hex]);
@@ -447,7 +465,7 @@ async function readInstructions(token: string, ids: Ids): Promise<{ archived: nu
   }
   await run("CREATE TABLE IF NOT EXISTS mail_action_done (thread_hex text NOT NULL, label text NOT NULL, ok boolean NOT NULL, why text, at timestamptz DEFAULT now(), PRIMARY KEY (thread_hex, label))");
   const notFiledId = ids.get(NOT_FILED);
-  for (const [kind, name] of Object.entries(ACTION_LABELS) as [ActionKind, string][]) {
+  for (const [kind, name] of (actionScanDue() ? Object.entries(ACTION_LABELS) : []) as [ActionKind, string][]) {
     const lid = ids.get(name); if (!lid) continue;
     const aMsgs = await labelledMessages(token, lid);
     const aThreads = await threadsWithStrict(token, lid);

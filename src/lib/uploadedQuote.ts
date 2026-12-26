@@ -23,13 +23,14 @@ export async function readUploadedQuote(name: string, buf: Buffer): Promise<Quot
   fs.writeFileSync(p, buf);
   const raw = await extractText(name, /\.pdf$/i.test(name) ? "application/pdf" : "", buf).catch(() => "");
   const t = raw.replace(/\s+/g, " ");
-  const qno = (t.match(/ARLLP\/[A-Z]\/Q-\d+\/\d{2}-\d{2}/i)?.[0] ?? t.match(/ARLLP\/[A-Za-z0-9]+\/\d{4}-\d{2}\/\s?[A-Za-z]*\d+(?:-Q\b)?/i)?.[0] ?? t.match(/(?:quotation|offer|quote)\s*(?:no\.?|number)\s*[:\-]?\s*([A-Z0-9][A-Za-z0-9\/\-. ]{3,28})/i)?.[1] ?? "").replace(/\s+/g, "").replace(/[.,]+$/, "");
+  const qno = (t.match(/ARLLP\/[A-Z]\/Q-\d+\/\d{2}-\d{2}/i)?.[0] ?? t.match(/ARLLP\/[A-Za-z0-9]+\/\d{4}-\d{2}\/\s?[A-Za-z]*\d+(?:-Q\b)?/i)?.[0] ?? t.match(/\b[A-Z]{2,8}(?:\/[A-Za-z0-9\-]+){2,4}/)?.[0] ?? t.match(/(?:quotation|offer|quote)\s*(?:no\.?|number)\s*[:\-]?\s*([A-Z0-9][A-Za-z0-9\/\-. ]{3,28})/i)?.[1] ?? "").replace(/\s+/g, "").replace(/^Dated/i, "").replace(/[.,]+$/, "");
   const dm = t.match(/(\d{1,2})\s+([A-Za-z]+),?\s+(20\d{2})/); const mi = dm ? MONTHS.indexOf(dm[2].toLowerCase()) : -1;
   const dn = t.match(/\b(\d{1,2})[.\/-](\d{1,2})[.\/-](20\d{2})\b/);
   const date = dm && mi >= 0 ? `${dm[3]}-${String(mi + 1).padStart(2, "0")}-${dm[1].padStart(2, "0")}` : dn && +dn[2] >= 1 && +dn[2] <= 12 ? `${dn[3]}-${dn[2].padStart(2, "0")}-${dn[1].padStart(2, "0")}` : "";
   const rupee = [...t.matchAll(/\b(\d{1,3})\s+([\d,]{4,})\s*\/-\s*Each/gi)].reduce((s, x) => s + parseInt(x[1], 10) * parseInt(x[2].replace(/,/g, ""), 10), 0);
+  const eachAmt = [...t.matchAll(/\b0*(\d{1,3})\s+Rs[.,\s]*(\d[\d,\s]*\d)(?:\.\d{1,2})?\s*(?:\/-)?\s*Each/gi)].reduce((s2, x) => s2 + parseInt(x[1], 10) * parseInt(x[2].replace(/\D/g, ""), 10), 0);
   const grand = t.match(/(?:grand\s+)?total[^0-9]{0,25}(?:rs\.?|inr|₹)?\s*([\d,]{4,}(?:\.\d{1,2})?)/i)?.[1];
-  const total = rupee || (grand ? parseFloat(grand.replace(/,/g, "")) : null);
+  const total = rupee || eachAmt || (grand ? parseFloat(grand.replace(/,/g, "")) : null);
   const head = parseQuoteHead(raw);
   const work = /re-?coat|recoat|re-?rubber|grind|repair|re-?cover|job\s*work/i.test(t) ? "job_work" : /\bnew\b[^.]{0,40}\broll|manufactur/i.test(t) ? "new_roll" : "";
   return { path: p, name, company: (head.name ?? "").replace(/^\s*m\/s\.?\s*/i, "").trim(), quoteNo: qno, date, total: Number.isFinite(total as number) && total ? total : null, work, manager: "", textLen: raw.length };
@@ -52,7 +53,9 @@ export interface SaveArgs { path: string; name: string; company: string; enquiry
   /** the sales manager's number is already on another quotation: record it anyway, marked as made outside the app */
   allowDuplicate?: boolean;
   /** for a revised version: what is being changed */
-  revisionReason?: string }
+  revisionReason?: string;
+  /** the client already has it: it is recorded as sent. Otherwise it is a quotation like any other, ready to go to the MD, the sales manager and the client */
+  alreadySent?: boolean }
 
 /** Is this quotation number already used? (shown on the page before saving) */
 export async function numberInUse(no: string) {
@@ -65,7 +68,7 @@ export async function numberInUse(no: string) {
 }
 
 /** Records the quotation as SENT (it already went to the client) and files its PDF. A new enquiry is made when none is chosen. */
-export async function recordUploadedQuote(a: SaveArgs): Promise<{ enquiryId: number; created: boolean }> {
+export async function recordUploadedQuote(a: SaveArgs): Promise<{ enquiryId: number; created: boolean; quoteId: number }> {
   const root = path.resolve(ATT_DIR).toLowerCase();
   const full = path.resolve(a.path);
   if (!full.toLowerCase().startsWith(root) || !fs.existsSync(full)) throw new Error("The uploaded file is not there any more: upload it again.");
@@ -110,14 +113,15 @@ export async function recordUploadedQuote(a: SaveArgs): Promise<{ enquiryId: num
     rev = ((await one<{ n: number | null }>("SELECT max(revision)::int AS n FROM quotes WHERE enquiry_id=$1 AND NOT is_test AND revision < 90", [enquiryId]))?.n ?? 0) + 1;
     await run("UPDATE quotes SET status='superseded' WHERE enquiry_id=$1 AND NOT is_test AND status NOT IN ('rejected','superseded')", [enquiryId]);
   }
-  await run(
+  const sentAlready = a.alreadySent === true;
+  const ins = await one<{ id: number }>(
     `INSERT INTO quotes (quote_no, enquiry_id, revision, quote_date, status, pdf_url, sent_at, sent_via, own_pdf, subtotal, internal_notes, created_by, revision_reason)
-     VALUES ($1,$2,${rev},$3::date,'sent',$4,$5::timestamptz,'uploaded',true,$6,$7,$8,$9)`,
-    [storedNo, enquiryId, a.date, full, `${a.date}T12:00:00+05:30`, a.total ?? 0,
-      ((a.note.trim() || "Recorded from an uploaded quotation (made outside the app).") + (dup ? ` Number on the sales manager's PDF: ${no}, also used by ${dup.company} (${dup.quote_no}).` : "")).slice(0, 500), a.userId, revisionOf ? a.revisionReason?.trim().slice(0, 500) || null : null]);
+     VALUES ($1,$2,${rev},$3::date,${sentAlready ? "'sent'" : "'draft'"},$4,$5::timestamptz,$10::text,true,$6,$7,$8,$9) RETURNING id`,
+    [storedNo, enquiryId, a.date, full, sentAlready ? `${a.date}T12:00:00+05:30` : null, a.total ?? 0,
+      ((a.note.trim() || "Recorded from an uploaded quotation (made outside the app).") + (dup ? ` Number on the sales manager's PDF: ${no}, also used by ${dup.company} (${dup.quote_no}).` : "")).slice(0, 500), a.userId, revisionOf ? a.revisionReason?.trim().slice(0, 500) || null : null, sentAlready ? "uploaded" : null]);
   await run("INSERT INTO documents (enquiry_id, client_id, kind, name, url) VALUES ($1,$2,'quote',$3,$4)", [enquiryId, enq.client_id, a.name, "file:///" + full.replace(/\\/g, "/")]);
   await run("UPDATE enquiries SET stage=CASE WHEN stage='enquiry' THEN 'quoted' ELSE stage END, status=CASE WHEN status='lost' THEN 'open' ELSE status END, sales_manager_id=COALESCE(sales_manager_id,$2) WHERE id=$1", [enquiryId, a.managerId]);
   await run("INSERT INTO activity (enquiry_id, by_user, action, detail) VALUES ($1,$2,'Quotation recorded from an uploaded PDF',$3)", [enquiryId, a.userId, storedNo + (a.total ? ` · Rs ${Math.round(a.total).toLocaleString("en-IN")}` : "")]);
   clearCache();
-  return { enquiryId: enquiryId!, created };
+  return { enquiryId: enquiryId!, created, quoteId: ins!.id };
 }

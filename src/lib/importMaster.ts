@@ -102,7 +102,8 @@ export async function importMaster(buf: Buffer): Promise<ImportResult> {
   const db = await getDb();
   const out: ImportResult = { rows: 0, clients: 0, enquiries: 0, quotes: 0, pos: 0, invoices: 0, skipped: 0, maxQuoteNo: 0 };
 
-  await db.transaction(async (db) => {
+  await db.query("BEGIN");
+  try {
     await db.query("DELETE FROM enquiries WHERE legacy_ref LIKE 'master:%'");
     const units = (await db.query<{ id: number; code: string }>("SELECT id, code FROM units")).rows;
     const unitFor = (t: string | null) => (t && /ahmed|kheda|gujarat|unit-?1/i.test(t) ? units.find((u) => u.code === "U1")?.id : t ? units.find((u) => u.code === "U2")?.id : units[0]?.id) ?? null;
@@ -274,6 +275,10 @@ export async function importMaster(buf: Buffer): Promise<ImportResult> {
     if (out.maxQuoteNo > 0) {
       await db.query("INSERT INTO settings (key,value) VALUES ('quote_next_number',$1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [String(out.maxQuoteNo + 1)]);
     }
-  });
+    await db.query("COMMIT");
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  }
   return out;
 }

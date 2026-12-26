@@ -50,10 +50,6 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
   const sp2 = (t: string | null | undefined) => (t ?? "").split(/[,;\s]+/).filter((x) => x.includes("@"));
   const replyTo = bar ? [...bar.people.filter((p) => p.main).map((p) => p.email), ...sp2(bar.toDefault)] : [];
   const replyCc = bar ? [...bar.people.filter((p) => p.on_enq && !p.main).map((p) => p.email), ...sp2(bar.ccDefault)].filter((x) => !replyTo.some((t) => t.toLowerCase() === x.toLowerCase())) : [];
-  const storedDrivePdf = await one<{ id: number }>(
-    "SELECT id FROM generated_pdf_files WHERE entity_type='quote' AND entity_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1",
-    [id],
-  );
   const q = await one<Q>(
     `SELECT q.id, q.quote_no, q.revision, q.quote_date::text AS quote_date, q.enquiry_id, q.status, q.attn, q.salutation,
             q.subtotal::float8 AS subtotal, q.gst_pct::float8 AS gst_pct, q.validity, q.delivery, q.rate_terms, q.payment_terms, q.extra_terms,
@@ -130,8 +126,7 @@ export default async function QuoteView({ params, searchParams }: { params: Prom
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <PrintButton label="Print" href={`/quotes/${q.id}/pdf`} />
-              {storedDrivePdf && <a className={btnGhost} href={`/api/generated-pdf/quote/${q.id}`} target="_blank" rel="noreferrer">Stored PDF</a>}
+              <PrintButton label="Print" />
               <a className={btnGhost} href={`/quotes/${q.id}/pdf`} target="_blank">PDF</a>
               <a className={btnGhost} href={`/quotes/${q.id}/pdf?dl=1`} download title="Saves the quotation PDF to your computer">Download PDF</a>
               {unsentApp

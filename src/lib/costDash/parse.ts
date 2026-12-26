@@ -20,9 +20,12 @@ export function matchLine(text: string, T: Tables): number | null {
   T.rateCard.forEach((r, i) => {
     const toks = norm(r.roller).replace(/roll/g, "").split(/[^a-z]+/).filter((w) => w.length >= 2 && w !== "with" && w !== "coating");
     if (toks.includes("plain") && !/\bplain\b/.test(low)) return;   // a "Plain" roller line is asked for by that word: a press roll with no "plain" is the BDR one
-    let sc = toks.filter((w) => new RegExp("\\b" + w + "\\b").test(low)).length;
+    const base = toks.filter((w) => new RegExp("\\b" + w + "\\b").test(low)).length;
+    // the client's own words for the rubber: nitrile / NBR / Elapress are Ash Nite (only counts when the roller's own name is in the text too, so a Felt Roll is never picked just for a nitrile mention)
+    const alias = r.coating === "Ash Nite" && /\b(nitrile|nbr|elapress|ebonite)\b/.test(low);
+    let sc = base + (alias && base >= 1 ? 1 : 0);
     if (sc >= 2 || (sc >= 1 && toks.length <= 2)) {
-      if (r.coating && (low.indexOf(r.coating.toLowerCase()) > -1 || (/ebonite/.test(low) && r.coating === "Ash Nite"))) sc += 0.5;
+      if (r.coating && (low.indexOf(r.coating.toLowerCase()) > -1 || (/ebonite/.test(low) && r.coating === "Ash Nite") || alias)) sc += 0.5;
       if (sc > best) { best = sc; bi = i; }
     }
   });

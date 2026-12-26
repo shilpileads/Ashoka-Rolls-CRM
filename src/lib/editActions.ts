@@ -45,6 +45,11 @@ export async function updateEnquiryField(id: number, field: string, raw: string)
       if (!v) return { error: "Received date can't be empty" };
       await run("UPDATE enquiries SET enquiry_date=$2::date, received_at=$2::date WHERE id=$1", [id, v]);
     } else await run("UPDATE enquiries SET next_followup=$2::date WHERE id=$1", [id, text]);
+  } else if (field === "industry") {
+    // the industry belongs to the company: change it there, so every enquiry of that company shows it
+    const { INDUSTRIES } = await import("./industry");
+    if (v !== "" && !(INDUSTRIES as readonly string[]).includes(v)) return { error: "Pick one of the industries in the list" };
+    await run("UPDATE clients SET industry=$2 WHERE id=(SELECT client_id FROM enquiries WHERE id=$1)", [id, text]);
   } else if (field === "company") {
     if (!v) return { error: "Company name can't be empty" };
     await run("UPDATE clients SET name=$2 WHERE id=(SELECT client_id FROM enquiries WHERE id=$1)", [id, v]);

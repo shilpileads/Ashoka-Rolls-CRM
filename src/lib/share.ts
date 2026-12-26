@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { one, query } from "./db";
 import { costingMessage, type CostLine } from "./shareMessage";
+import { getBrief } from "./enquiryBrief";
 
 const DIR = path.resolve(process.cwd(), "..", "tools", "share");
 const FILE = path.join(DIR, "shares.json");
@@ -73,7 +74,7 @@ export async function shareCosting(enquiryId: number): Promise<SentCosting> {
 
   const link = await linkOn();
   const url = `${link.url}/${slug}`;
-  const message = costingMessage(e.company, lines, url);
+  const message = costingMessage(e.company, lines, url, await getBrief(enquiryId).catch(() => []));
   let phone = (md.phone ?? "").replace(/\D/g, ""); if (phone.length === 10) phone = "91" + phone;
   return { url, fresh: link.fresh, md: md.name, phone, whatsapp: `https://wa.me/${phone}?text=${encodeURIComponent(message)}`, message };
 }

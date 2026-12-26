@@ -1,5 +1,5 @@
 ﻿// Reads Credflow tax-invoice PDFs and ledger statements into invoices, clients and receivables.
-import type { DbConnection } from "../db";
+import type { PGlite } from "@electric-sql/pglite";
 
 export interface ParsedInvoice {
   no: string; date: string | null; buyer: string | null; gstin: string | null; state: string | null;
@@ -55,7 +55,7 @@ const kindsOf = (t: string) => {
   return k.length ? k.join(" + ") : null;
 };
 
-export async function processBilling(db: DbConnection, log: (s: string) => void) {
+export async function processBilling(db: PGlite, log: (s: string) => void) {
   // company lookup by normalised name and GSTIN
   const clients = (await db.query<{ id: number; name: string; gst_no: string | null }>("SELECT id, name, gst_no FROM clients")).rows;
   const byName = new Map<string, number>();

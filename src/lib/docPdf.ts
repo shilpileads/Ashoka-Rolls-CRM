@@ -7,7 +7,6 @@ import { BANK, inWords, totals } from "./docs";
 import type { PiDocState } from "./piDoc";
 import { piFileName } from "./piMail";
 import { safeAttachmentPath } from "./files";
-import { storeGeneratedPdf } from "./drivePdf";
 
 const money = (v: number, cur = "INR") => (cur === "INR" ? v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 // the built-in PDF font cannot draw arrows and a few other symbols
@@ -56,15 +55,10 @@ function table(doc: PDFKit.PDFDocument, rows: Row[], cur: string, withHsn: boole
 
 export async function piPdf(id: number): Promise<{ filename: string; buffer: Buffer } | null> {
   const p = await one<Record<string, any>>(
-    `SELECT pi.*, pi.pi_date::text AS d, pi.po_date::text AS pod, COALESCE(NULLIF(pi.bill_to_name,''), c.name) AS client, c.id AS client_id, c.address AS caddr, c.city, c.state, c.gst_no AS cgst, u.address AS uaddr, u.gst_no AS ugst, u.email AS uemail, u.phone AS uphone
+    `SELECT pi.*, pi.pi_date::text AS d, pi.po_date::text AS pod, COALESCE(NULLIF(pi.bill_to_name,''), c.name) AS client, c.address AS caddr, c.city, c.state, c.gst_no AS cgst, u.address AS uaddr, u.gst_no AS ugst, u.email AS uemail, u.phone AS uphone
      FROM proforma_invoices pi JOIN enquiries e ON e.id=pi.enquiry_id JOIN clients c ON c.id=e.client_id LEFT JOIN units u ON u.id=pi.unit_id WHERE pi.id=$1`, [id]);
   if (!p) return null;
-  let editedPdf: { filename: string; buffer: Buffer } | null = null;
-  if (p.doc_json) { try { editedPdf = await piDocPdf(p, id); } catch { /* the old layout below */ } }
-  if (editedPdf) {
-    await storeGeneratedPdf("pi", id, Number(p.client_id), editedPdf.filename, editedPdf.buffer);
-    return editedPdf;
-  }
+  if (p.doc_json) { try { return await piDocPdf(p, id); } catch { /* the old layout below */ } }
   // uploaded and never edited here: the original file itself goes out
   if (p.source === "uploaded" && p.pdf_url) {
     const own = safeAttachmentPath(String(p.pdf_url).replace(/^file:\/+/i, ""));
@@ -97,15 +91,12 @@ export async function piPdf(id: number): Promise<{ filename: string; buffer: Buf
   if (p.terms) { doc.moveDown(0.5).font("Helvetica-Bold").text("Terms & Conditions", 36, doc.y).font("Helvetica").text(String(p.terms), 36, doc.y, { width: 360 }); }
   doc.font("Helvetica").text("For, Ashoka Rolls LLP", 380, 690, { width: 179, align: "right" }); doc.text("Director / Authorized Signatory", 380, 730, { width: 179, align: "right" });
   footer(doc, { address: p.uaddr ?? "", gst_no: p.ugst ?? "", email: p.uemail, phone: p.uphone });
-  doc.end();
-  const generated = { filename: piFileName({ company: String(p.client ?? ""), revision: Number(p.revision) || 0, pi_no: String(p.pi_no ?? id), d: String(p.d ?? "") }), buffer: await done };
-  await storeGeneratedPdf("pi", id, Number(p.client_id), generated.filename, generated.buffer);
-  return generated;
+  doc.end(); return { filename: piFileName({ company: String(p.client ?? ""), revision: Number(p.revision) || 0, pi_no: String(p.pi_no ?? id), d: String(p.d ?? "") }), buffer: await done };
 }
 
 export async function invoicePdf(id: number): Promise<{ filename: string; buffer: Buffer } | null> {
   const v = await one<Record<string, any>>(
-    `SELECT i.*, i.invoice_date::text AS d, i.po_date::text AS pod, COALESCE(NULLIF(i.bill_to_name,''), c.name) AS client, c.id AS client_id, c.address AS caddr, c.city, c.state, c.gst_no AS cgst, u.address AS uaddr, u.gst_no AS ugst, u.email AS uemail, u.phone AS uphone
+    `SELECT i.*, i.invoice_date::text AS d, i.po_date::text AS pod, COALESCE(NULLIF(i.bill_to_name,''), c.name) AS client, c.address AS caddr, c.city, c.state, c.gst_no AS cgst, u.address AS uaddr, u.gst_no AS ugst, u.email AS uemail, u.phone AS uphone
      FROM invoices i JOIN enquiries e ON e.id=i.enquiry_id JOIN clients c ON c.id=e.client_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=$1`, [id]);
   if (!v) return null;
   const lines = await query<{ description: string; hsn: string | null; qty: number; rate: number; per: string }>("SELECT description, hsn, qty, rate, per FROM invoice_lines WHERE invoice_id=$1 ORDER BY line_no", [id]);
@@ -138,10 +129,7 @@ export async function invoicePdf(id: number): Promise<{ filename: string; buffer
   doc.moveDown(0.4).text("Declaration: We declare that this invoice shows the actual price of the goods/services described and that all particulars are true and correct.", 36, doc.y, { width: 330 });
   doc.text("For, Ashoka Rolls LLP", 380, 690, { width: 179, align: "right" }); doc.text("Authorized Signatory", 380, 730, { width: 179, align: "right" });
   footer(doc, { address: v.uaddr ?? "", gst_no: v.ugst ?? "", email: v.uemail, phone: v.uphone });
-  doc.end();
-  const generated = { filename: `Invoice ${String(v.invoice_no ?? id).replace(/[\\/]/g, "-")}.pdf`, buffer: await done };
-  await storeGeneratedPdf("invoice", id, Number(v.client_id), generated.filename, generated.buffer);
-  return generated;
+  doc.end(); return { filename: `Invoice ${String(v.invoice_no ?? id).replace(/[\\/]/g, "-")}.pdf`, buffer: await done };
 }
 
 /** A PI kept as a document, printed in the layout of the original PIs (the way the uploaded ones look): emblem and name on top; one ruled form below with the "M/s." block and the

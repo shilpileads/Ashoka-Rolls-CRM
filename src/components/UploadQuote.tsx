@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CompanyBox from "@/components/CompanyBox";
 import { useRouter } from "next/navigation";
 
@@ -10,7 +10,7 @@ const SOURCES = ["Email", "Verbal (told to sales manager)", "WhatsApp", "Phone c
 const box = "w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-[13px]";
 const lab = "mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-stone-600";
 
-export default function UploadQuote({ managers, presetEnquiry }: { managers: { id: number; name: string }[]; presetEnquiry: number | null }) {
+export default function UploadQuote({ managers, presetEnquiry, initialFile }: { managers: { id: number; name: string }[]; presetEnquiry: number | null; initialFile?: File }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -21,6 +21,7 @@ export default function UploadQuote({ managers, presetEnquiry }: { managers: { i
   const [no, setNo] = useState(""); const [date, setDate] = useState(""); const [total, setTotal] = useState("");
   const [work, setWork] = useState<"new_roll" | "job_work">("new_roll"); const [mgr, setMgr] = useState(""); const [note, setNote] = useState("");
   const [why, setWhy] = useState("");
+  const [alreadySent, setAlreadySent] = useState(false);
   const [eDate, setEDate] = useState(""); const [src, setSrc] = useState(""); const [msg, setMsg] = useState("");
   const [used, setUsed] = useState<Used | null>(null); const [anyway, setAnyway] = useState(false);
 
@@ -43,14 +44,15 @@ export default function UploadQuote({ managers, presetEnquiry }: { managers: { i
     if (!presetEnquiry) setEnqId(pickedEnq);
     check(x.quoteNo, pickedEnq);
   };
+  useEffect(() => { if (initialFile) void upload(initialFile); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     if (!g) return;
     setBusy(true); setErr("");
     const r = await post({ action: "save", path: g.path, name: g.name, company, enquiryId: enqId === "new" ? null : +enqId, quoteNo: no, date, total: total ? +total : null, work, managerId: mgr ? +mgr : null, note,
-      enquiryDate: eDate, source: src, message: msg, allowDuplicate: anyway, revisionReason: sameEnq ? why : "" });
+      enquiryDate: eDate, source: src, message: msg, allowDuplicate: anyway, alreadySent, revisionReason: sameEnq ? why : "" });
     setBusy(false);
     if (!r.ok) { setErr(String(r.j.error ?? "Could not record it.")); return; }
-    router.push(`/enquiries/${r.j.enquiryId}`);
+    router.push(r.j.quoteId ? `/quotes/${r.j.quoteId}` : `/enquiries/${r.j.enquiryId}`);
   };
   const isNew = enqId === "new";
 
@@ -58,8 +60,9 @@ export default function UploadQuote({ managers, presetEnquiry }: { managers: { i
     <div className="max-w-3xl space-y-3">
       {!g ? (
         <div className="rounded-lg border border-stone-300 bg-white p-4">
-          <div className="mb-2 text-[14px] font-semibold">1. Choose the quotation file (PDF)</div>
-          <input type="file" accept=".pdf,.docx,.xlsx,image/*" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} className={box} />
+          {initialFile ? null : <div className="mb-2 text-[14px] font-semibold">1. Choose the quotation file (PDF)</div>}
+          {initialFile ? null : <input type="file" accept=".pdf,.docx,.xlsx,image/*" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} className={box} />}
+          {initialFile && err ? <button type="button" onClick={() => upload(initialFile)} className="mt-2 rounded-md border border-stone-400 px-3 py-1 text-[12px] font-semibold">Try again</button> : null}
           <div className="mt-2 text-[12px] text-stone-600">{busy ? "Reading the quotation…" : "The quotation number, date, total and company are read from the file; you check them in the next step."}</div>
         </div>
       ) : (
@@ -69,13 +72,13 @@ export default function UploadQuote({ managers, presetEnquiry }: { managers: { i
 
           <div className="mb-1 text-[12px] font-bold uppercase tracking-wide text-stone-700">The quotation</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div><label className={lab}>Company</label>
+            <div className={presetEnquiry ? "hidden" : ""}><label className={lab}>Company</label>
               <CompanyBox className={box} value={company} onChange={setCompany} onDone={() => { if (company.trim().length >= 2) void find(company); }} placeholder="Company the quotation went to" /></div>
-            <div><label className={lab}>Enquiry</label>
+            <div className={presetEnquiry ? "hidden" : ""}><label className={lab}>Enquiry</label>
               <select className={box} value={enqId} onChange={(e) => { setEnqId(e.target.value); void check(no, e.target.value); }}>
                 <option value="new">New enquiry: record it together with this quotation</option>
-                {presetEnquiry && !enqs.some((x) => x.id === presetEnquiry) ? <option value={presetEnquiry}>Enquiry {presetEnquiry} (chosen)</option> : null}
-                {enqs.map((x) => <option key={x.id} value={x.id}>{x.company} · {x.no}{x.d ? ` · ${x.d}` : ""}{x.subject ? ` · ${x.subject.slice(0, 40)}` : ""}{x.quotes ? ` · ${x.quotes} quotation(s) already` : ""}</option>)}
+                {presetEnquiry && !enqs.some((x) => x.id === presetEnquiry) ? <option value={presetEnquiry}>This enquiry</option> : null}
+                {enqs.map((x) => <option key={x.id} value={x.id}>{x.company}{x.d ? ` · ${x.d}` : ""}{x.subject ? ` · ${x.subject.slice(0, 40)}` : ""}{x.quotes ? ` · ${x.quotes} quotation(s) already` : ""}</option>)}
               </select></div>
             <div><label className={lab}>Quotation number (as on the file)</label>
               <input className={box} value={no} onChange={(e) => setNo(e.target.value)} onBlur={() => check(no)} placeholder="e.g. ARLLP/SSPMPL/2026-27/M110" /></div>
@@ -117,8 +120,9 @@ export default function UploadQuote({ managers, presetEnquiry }: { managers: { i
             <div className="md:col-span-2"><label className={lab}>Note (optional)</label><input className={box} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. made by Ashish on his own sheet" /></div>
           </div>
 
-          <div className="mt-2 text-[12px] text-stone-600">It is saved as a <b>sent</b> quotation made <b>outside the app</b>, with this file as its PDF{isNew ? ", and the enquiry is recorded with it" : ""}.</div>
+          <div className="mt-2 text-[12px] text-stone-600">It is saved as a quotation made <b>outside the app</b>, with this file as its PDF. It opens like any other quotation, where you can send it to the MD, to the sales manager and to the client{isNew ? ", and the enquiry is recorded with it" : ""}.</div>
           <div className="mt-3 flex flex-wrap gap-2">
+            <label className="mb-3 flex items-center gap-2 text-[13px] font-medium text-stone-900"><input type="checkbox" checked={alreadySent} onChange={(e) => setAlreadySent(e.target.checked)} />The client already has this quotation (record it as sent)</label>
             <button onClick={save} disabled={busy || (!!used && !anyway && !sameEnq)} title={used && !anyway ? "This number is already used: tick “Record anyway” or change it" : ""}
               className="rounded-md bg-stone-900 px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : isNew ? "Save enquiry + quotation" : "Save quotation"}</button>
             <button onClick={() => { setG(null); setErr(""); setUsed(null); }} disabled={busy} className="rounded-md border border-stone-300 px-3 py-2 text-[13px]">Choose another file</button>

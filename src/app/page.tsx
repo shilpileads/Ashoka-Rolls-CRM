@@ -4,6 +4,7 @@ import ColResize from "@/components/ColResize";
 import AutoCloseMenus from "@/components/AutoCloseMenus";
 import PeriodSelect from "@/components/PeriodSelect";
 import TallySync from "@/components/TallySync";
+import MailNow from "@/components/MailNow";
 import MoneyDash from "@/components/MoneyDash";
 import ClientsView from "@/components/ClientsView";
 import ViewTabs from "@/components/ViewTabs";
@@ -42,7 +43,6 @@ import { companies, healthOf, HEALTH_HELP, HEALTH_LABEL, daysSince } from "@/lib
 import { query } from "@/lib/db";
 import { ACT_BTN, SEE_LINK, Doc, Dot, type DotState, FileLink, Mail, MailLink, Miss, More, OPEN_BTN, Stamp } from "@/components/TrackerBits";
 import { docHref } from "@/lib/files";
-import WordQuoteButton from "@/components/WordQuoteButton";
 import RollSelect from "@/components/RollSelect";
 import { AGE_BUCKETS, ageKey, enquiryDetail, flagsOf, enquiryRows, J_LABEL, OPEN_STATES, passes, srcKey, stageDetail, stateOf, type ERow, type JState, type RowFilter } from "@/lib/rows";
 
@@ -423,7 +423,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     <>
       {act && (<div className="mb-3 text-black"><h1 className="text-xl font-bold">Recent activity</h1><p className="text-sm">The 30 transactions where something was done most recently, newest first. <span className="rounded bg-amber-300 px-1.5 py-0.5 font-semibold">Highlighted</span> = where the last thing was done on that row.</p></div>)}
       {co && (<PageHead title="Dashboard" sub={`${companyCount(mode)} companies · ${rows.length} enquiries · ${period.label}`}
-        right={<div className="flex flex-wrap items-center gap-2"><CompanySearch clients={clientList} /><QuoteSearch /><RollerSearch /><TallySync /></div>} />)}
+        right={<div className="flex flex-wrap items-center gap-2"><CompanySearch clients={clientList} /><QuoteSearch /><RollerSearch /><MailNow /><TallySync /></div>} />)}
 
       {!co && !act && !emb && (() => {
         const presets: [string, string][] = [["all", "All time"], ["m0", "This month"], ["m1", "Last month"], ["d15", "Last 15 days"], ["d30", "Last 30 days"], ["fy0", "This FY"]];
@@ -434,7 +434,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
         periodEl = <PeriodSelect label={period.label} presets={presets} hrefs={hrefs} hidden={hidden} months={months} monthList={monthList} pf={first(sp.pf) ?? ""} pt={first(sp.pt) ?? ""} />;
         return (
           <ViewTabs v="enq" title="Dashboard" sub={`${companyCount(mode)} companies · ${rows.length} enquiries · ${period.label}`}
-            actions={<div className="flex flex-wrap items-center gap-2"><CompanySearch clients={clientList} /><QuoteSearch /><RollerSearch /><TallySync /></div>} />
+            actions={<div className="flex flex-wrap items-center gap-2"><CompanySearch clients={clientList} /><QuoteSearch /><RollerSearch /><MailNow /><TallySync /></div>} />
         );
       })()}
 
@@ -556,7 +556,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
               </tbody>
             </table>
           </div>
-          <div className="flex w-full shrink-0 flex-col items-stretch gap-3 pt-2 lg:w-[16rem]"><CompanySearch clients={clientList} big /><QuoteSearch big /><RollerSearch big /><div><TallySync /></div></div>
+          <div className="flex w-full shrink-0 flex-col items-stretch gap-3 pt-2 lg:w-[16rem]"><CompanySearch clients={clientList} big /><QuoteSearch big /><RollerSearch big /><div><MailNow /></div><div><TallySync /></div></div>
           </div>
         );
       })()}
@@ -745,7 +745,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
                         <div className="grid grid-cols-[4.6rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-[11px] leading-tight">
                           <span className="font-medium text-stone-950">Company</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><Link className="block max-w-[10.5rem] truncate font-semibold hover:text-red-700" title="Show only this company's tracker" href={`/?client=${r.client_id}&period=all&tally=all&m=all&t=1`}>{r.company}</Link></span>
                           <span className="font-medium text-stone-950">Client</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${r.in_tally ? "bg-emerald-100 text-emerald-900" : "bg-sky-100 text-sky-900"}`}>{r.in_tally ? "CLIENT" : "LEAD"}</span></span>
-                          <span className="font-medium text-stone-950">Industry</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><span className="block max-w-[10.5rem] truncate" title={r.industry ?? ""}>{r.industry ?? "NA"}</span></span>
+                          <span className="font-medium text-stone-950">Industry</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><EditCell id={r.id} field="industry" kind="select" value={r.industry ?? null} placeholder="pick industry" width="w-36" options={INDUSTRIES.map((x) => ({ v: x, l: x }))} /></span>
                           
                           <span className="font-medium text-stone-950">Work</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><EditCell id={r.id} field="enquiry_type" kind="select" value={r.wk === false ? null : r.typ} placeholder="NA" width="w-[4.6rem]" options={[{ v: "jobwork", l: "Jobwork" }, { v: "new_roll", l: "New roll" }]} /></span>
                           {r.typ === "jobwork" && r.wk !== false ? <><span className="font-medium text-stone-950">Job type</span><span className="flex min-h-[20px] min-w-0 items-center text-stone-950"><EditCell id={r.id} field="jobwork_types" kind="select" value={r.jw} placeholder="Job type: NA" width="w-44" options={[...JW_KINDS, ...(r.jw && !JW_KINDS.includes(r.jw) ? [r.jw] : [])].map((x) => ({ v: x, l: x }))} /></span></> : null}
@@ -830,8 +830,9 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
                           <div className="absolute bottom-[3.8rem] left-1.5 flex flex-wrap gap-1">
                             {lastQ ? <Link href={`/enquiries/${r.id}/quote?revise=${lastQ.id}`} title={lastQ.sent_at ? "Make a corrected version of the latest quotation" : "Not sent to the client yet: this makes the next revision and keeps the latest one on file. To change it in place, use open under Quotations."} className={ACT_BTN}>＋ Revise</Link> : null}
                             {!["lost", "dormant"].includes(stateOf(r)) && (!hasOrder || !anyQ || costMap.has(r.id)) ? (() => { const cm = costMap.get(r.id); return <Link href={`/enquiries/${r.id}/costing`} title={cm ? (cm.ok ? "The MD has approved the costing: open it" : "A costing is made, waiting for approval: open it") : "Work out the cost of this enquiry (needed before the quotation)"} className={ACT_BTN}>{cm ? (cm.ok && cm.ok === cm.n ? "Costing ✓ approved" : "See costing") : "＋ Generate costing"}</Link>; })() : null}
-                            {!["lost", "dormant"].includes(stateOf(r)) && !lastQ?.sent_at ? <WordQuoteButton enquiryId={r.id} quoteId={lastQ?.id ?? null} /> : null}
+                            
                             {!anyQ && !["lost", "dormant"].includes(stateOf(r)) ? <Link href={`/enquiries/${r.id}/quote`} scroll={false} className={ACT_BTN}>＋ Quotation</Link> : null}
+                            {!["lost", "dormant"].includes(stateOf(r)) ? <Link href={`/quotes/upload?enquiry=${r.id}${lastQ && !lastQ.sent_at ? `&quote=${lastQ.id}` : ""}`} scroll={false} title="A quotation somebody else made: upload it, then keep it as it is or make it in our format" className={ACT_BTN}>＋ Upload quotation</Link> : null}
                           </div>
                         {trails.get(r.id) ? <div className="absolute inset-x-1.5 bottom-1.5 line-clamp-3 border-t border-stone-300 pt-1 text-[10px] font-normal leading-snug text-black"><b>Source:</b> {trails.get(r.id)!.cols.quote}</div> : null}</Td></td>
 <td className={`${bd} relative pb-[6.4rem] w-40 min-w-[10rem] max-w-[10rem] border-l border-stone-200`}>{dot()}<Td>

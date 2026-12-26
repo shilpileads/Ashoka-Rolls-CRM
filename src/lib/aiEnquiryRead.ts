@@ -42,7 +42,7 @@ export async function readEnquiryWithAI(hex: string, onlyMid?: string): Promise<
   const mailText = (onlyMid ? "NOTE: this is a NEW request sent inside a conversation that already had an earlier enquiry. Read ONLY the new message below; anything the client mentions only for reference (an earlier order or enquiry, \"in addition to X\") is NOT part of this enquiry.\n\n" : "") + mails.map((m, i) => `MAIL ${i + 1}\nSubject: ${onlyMid ? "(a reply in an older thread: ignore the subject)" : (m.subject ?? "")}\n${(onlyMid ? stripQuoted(m.body_text) : (m.body_text ?? "")).slice(0, 12000)}`).join("\n\n");
   blocks.push({ type: "text", text:
     `${mailText}\n\n---\nYou are reading an enquiry sent to Ashoka Rolls LLP, which makes NEW industrial rollers (idlers, press rolls, guide rolls and so on, from the client's drawing) and does JOBWORK on the client's own rolls (recoating, grinding, repair; a journal or shaft change counts as repair). ` +
-    `Reply with ONE JSON object only:\n{"work":"new_roll"|"jobwork"|null,"jobwork_kind":null,"rolls":[{"roll_type":"","qty":1,"dia":null,"fl":null,"oal":null,"shell_od":null,"coating":null,"drawing_no":null,"other_spec":null,"bearing_no":null}],"note":""}\n` +
+    `Reply with ONE JSON object only:\n{"work":"new_roll"|"jobwork"|null,"jobwork_kind":null,"rolls":[{"roll_type":"","qty":1,"dia":null,"fl":null,"oal":null,"shell_od":null,"coating":null,"coating_thickness":null,"hardness":null,"drawing_no":null,"other_spec":null,"bearing_no":null}],"note":""}\nFill coating (the rubber or coating material the client names, e.g. Elapress (Nitrile)), hardness (e.g. 92-94 Shore A) and coating_thickness (e.g. 10 mm minimum) whenever the mail or drawing states them; do not leave them only inside other_spec.\n` +
     `Rules:\n- "work": "new_roll" when the client asks us to supply or make items (a request for quotation listing items, quantities, drawing numbers, a price column, items such as idlers or rollers to a drawing). "jobwork" only when they send their own roll for recoating / grinding / repair. null when the text does not say.\n` +
     `- A roll the client mentions only for reference (\"in addition to the X we ordered\", an earlier enquiry or order) is NOT a roll of this enquiry: list only the rolls newly asked for. If two rolls need different coatings, give one entry per roll with its own coating and qty 1. Coating exactly as the client names it (for example \"Ash Ceramic\", \"Wire Stone or Black diamond\").\n` +
     `- "jobwork_kind": only for jobwork, and only when the text names the work. Exactly one of: ${WORK_KINDS.join(" | ")}. Otherwise null. Never guess.\n` +
@@ -60,7 +60,7 @@ export async function readEnquiryWithAI(hex: string, onlyMid?: string): Promise<
     const kind = work === "jobwork" && WORK_KINDS.includes(String(o.jobwork_kind)) ? String(o.jobwork_kind) : null;
     const rolls = ((o.rolls as Record<string, unknown>[]) ?? []).slice(0, 60).map((x) => ({
       roll_type: txt(x.roll_type), qty: Math.max(1, Math.round(num(x.qty) ?? 1)), dia: num(x.dia), fl: num(x.fl), oal: num(x.oal), shell_od: num(x.shell_od),
-      coating: txt(x.coating), drawing_no: txt(x.drawing_no), other_spec: txt(x.other_spec), bearing_no: txt(x.bearing_no) }));
+      coating: txt(x.coating), coating_thickness: txt(x.coating_thickness), hardness: txt(x.hardness), drawing_no: txt(x.drawing_no), other_spec: txt(x.other_spec), bearing_no: txt(x.bearing_no) }));
     return { work, kind, rolls, note: String(o.note ?? "").slice(0, 300) };
   } catch { return null; }
 }

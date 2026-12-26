@@ -47,23 +47,15 @@ export function clientInitials(name: string): string {
 
 export async function suggestQuotePrefix(clientName: string, clientCode: string | null, on: Date = new Date(), clientId?: number) {
   const fy = financialYear(on);
-  // the middle part is whatever this company's last real quotation used, so a repeat client keeps the same series
-  if (clientId) {
-    // a company can carry stray codes from old imports; the live series is the one most quotations use
-    const mid = (await one<{ code: string }>(
-      `SELECT c.code FROM (SELECT DISTINCT split_part(q.quote_no,'/',2) AS code FROM quotes q JOIN enquiries e ON e.id=q.enquiry_id
-         WHERE e.client_id=$1 AND q.quote_no ~ '^ARLLP/[^/]+/[0-9]{4}-[0-9]{2}/M[0-9]+') c
-       ORDER BY (SELECT count(*) FROM quotes x WHERE split_part(x.quote_no,'/',2)=c.code) DESC LIMIT 1`, [clientId]))?.code;
-    if (mid) return `ARLLP/${mid}/${fy}/M`;
-  }
-  // a company with no quotation yet joins the main running series the office uses (SSPMPL), unless it has a code of its own
+  // decided 2026-12-25: every new quotation uses the Ashoka series (SSPMPL, the setting quote_default_series), whatever company it is for. A revision never comes through here: it keeps the original number.
+  // the main running series the office uses (SSPMPL)
   const def = (await one<{ value: string }>("SELECT value FROM settings WHERE key='quote_default_series'"))?.value?.trim() || "SSPMPL";
-  const code = clientCode?.trim() || def;
+  const code = def;   // a company code on the client record no longer changes the series
   return `ARLLP/${code}/${fy}/M`;
 }
 
 /**
- * The next quotation number. A company that already has a series of its own (ARLLP/SPL/.../M109 for Sahota) continues that series.
+ * The next quotation number, counted within the series of the prefix it is given (every new quotation now gets the SSPMPL series).
  * Everything else, new companies included, follows the main running series (ARLLP/SSPMPL/.../M): the last was M077 (BILT), so the next is M078.
  * Sent mail counts too, so quotations made outside the app are never reused.
  */

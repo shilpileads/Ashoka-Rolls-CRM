@@ -212,7 +212,7 @@ const UPLOAD_DIR = () => process.env.JW_UPLOAD_DIR ?? path.resolve(process.cwd()
 let busy = false;
 async function ensureTable() {
   const db = await getDb();
-  await db.query("CREATE TABLE IF NOT EXISTS jw_uploads (id serial PRIMARY KEY, unit text NOT NULL, filename text, saved_as text, at timestamptz NOT NULL DEFAULT now(), by_name text, rows int, qin int, qout int, summary jsonb)");
+  await db.exec("CREATE TABLE IF NOT EXISTS jw_uploads (id serial PRIMARY KEY, unit text NOT NULL, filename text, saved_as text, at timestamptz NOT NULL DEFAULT now(), by_name text, rows int, qin int, qout int, summary jsonb)");
 }
 
 async function snapshot(unit: Unit, stamp: string): Promise<string> {
