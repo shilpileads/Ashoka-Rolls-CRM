@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { SCHEMA } from "../src/lib/schema";
-import { migrate, seedIfEmpty, type DbConnection } from "../src/lib/seed";
+import { migrate, seedIfEmpty, type DbQuery } from "../src/lib/seed";
 
 interface TableRow { table_name: string }
 interface ColumnRow { column_name: string; udt_name: string; is_nullable: string }
@@ -15,7 +15,7 @@ const EMPTY_BUSINESS_TABLES = [
   "mail_ai_read", "mail_block", "mail_guess_unlinked", "mail_label_state2",
 ];
 
-function dbConnection(client: PoolClient): DbConnection {
+function dbConnection(client: PoolClient): DbQuery {
   return {
     async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []) {
       const result = await client.query<T & QueryResultRow>(sql, params);

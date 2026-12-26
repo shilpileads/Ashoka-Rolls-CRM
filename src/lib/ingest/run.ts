@@ -327,7 +327,7 @@ async function run(file: string, mailbox: string, opts: IngestOpts = {}) {
             const fromE = enquiryId as number;
             const own = (await db.query<{ q: number; p: number; i: number; lr: string | null }>("SELECT (SELECT count(*) FROM quotes WHERE enquiry_id=$1)::int AS q, (SELECT count(*) FROM purchase_orders WHERE enquiry_id=$1)::int AS p, (SELECT count(*) FROM invoices WHERE enquiry_id=$1)::int AS i, (SELECT legacy_ref FROM enquiries WHERE id=$1) AS lr", [fromE])).rows[0];
             enquiryId = orig.enquiry_id;
-            if (own && own.q === 0 && own.p === 0 && own.i === 0 && String(own.lr ?? "").startsWith("mail:")) await mergeEnquiryRows(db as never, fromE, enquiryId, { dropSourceRolls: true });
+            if (own && own.q === 0 && own.p === 0 && own.i === 0 && String(own.lr ?? "").startsWith("mail:")) await mergeEnquiryRows(db, fromE, enquiryId, { dropSourceRolls: true });
           }
           const dup = await db.query("SELECT 1 FROM quotes WHERE enquiry_id=$1 AND quote_no=$2 AND quote_date=COALESCE($3::date, quote_date) AND abs(subtotal - $4) < 1", [enquiryId, q.quoteNo, q.date, q.items.reduce((s, i) => s + i.qty * i.price, 0)]);
           if (dup.rows.length) continue;

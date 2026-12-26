@@ -1,5 +1,10 @@
-// One idempotent SQL script. Plain Postgres so it runs on PGlite (local) and Supabase (hosted) unchanged.
+// One idempotent SQL script. Plain Postgres so it runs on local PGlite and hosted Neon unchanged.
 export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS app_schema_migrations (
+  version int PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS app_users (
   id serial PRIMARY KEY,
   name text NOT NULL,

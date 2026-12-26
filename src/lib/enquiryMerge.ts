@@ -1,13 +1,13 @@
+import type { DbSession } from "./db";
+
 /**
  * Folds one enquiry into another: everything that belongs to it (quotations, POs, PIs, invoices, payments, mails, documents, challans, contacts, activity) moves to the other one,
  * and the emptied enquiry is hidden as a duplicate (it is kept, not deleted, so it can be undone).
  * `db` is the open database (anything with .query), so the mail import can call it inside its own run.
  */
-type Db = { query: <T = any>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }> };
-
 export interface MergeUndo { from: number; into: number; tables: Record<string, (number | string)[]>; contacts: number[]; rolls: number[]; hadDuplicateOf: number | null }
 
-export async function mergeEnquiryRows(db: Db, from: number, into: number, opts: { dropSourceRolls?: boolean } = {}): Promise<MergeUndo> {
+export async function mergeEnquiryRows(db: DbSession, from: number, into: number, opts: { dropSourceRolls?: boolean } = {}): Promise<MergeUndo> {
   if (from === into) throw new Error("Pick two different enquiries.");
   const cols = (await db.query<{ table_name: string }>("SELECT table_name FROM information_schema.columns WHERE column_name='enquiry_id' AND table_schema='public'")).rows.map((r) => r.table_name);
   const undo: MergeUndo = { from, into, tables: {}, contacts: [], rolls: [], hadDuplicateOf: null };
@@ -34,7 +34,7 @@ export async function mergeEnquiryRows(db: Db, from: number, into: number, opts:
   return undo;
 }
 
-export async function undoMergeEnquiry(db: Db, u: MergeUndo): Promise<void> {
+export async function undoMergeEnquiry(db: DbSession, u: MergeUndo): Promise<void> {
   for (const [t, ids] of Object.entries(u.tables)) for (const id of ids) await db.query(`UPDATE ${t} SET enquiry_id=$1 WHERE id=$2 AND enquiry_id=$3`, [u.from, id, u.into]);
   for (const c of u.contacts) await db.query("UPDATE enquiry_contacts SET enquiry_id=$1 WHERE enquiry_id=$2 AND contact_id=$3", [u.from, u.into, c]).catch(() => undefined);
   for (const r of u.rolls) await db.query("UPDATE enquiry_rolls SET enquiry_id=$1 WHERE id=$2", [u.from, r]);
