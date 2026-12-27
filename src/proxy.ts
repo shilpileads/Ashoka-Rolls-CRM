@@ -7,7 +7,7 @@ const OPEN = [/^\/enter$/, /^\/view$/, /^\/login(\/|$)/, /^\/setup(\/|$)/, /^\/a
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  if (pathname === "/login" && openOnThisPc(req.headers)) return redirectToPath("/desk", 307);
+  if (pathname === "/login" && openOnThisPc(req.headers)) return redirectToPath("/desk", req, 307);
   if (OPEN.some((rx) => rx.test(pathname))) return NextResponse.next();
   const isApi = pathname.startsWith("/api/");
   const s = verifySession(req.cookies.get(COOKIE)?.value) ?? (openOnThisPc(req.headers) ? { role: "admin" } : null);
@@ -15,13 +15,13 @@ export function proxy(req: NextRequest) {
     const asTeam = s.role === "admin" && req.cookies.get(VIEW_COOKIE)?.value === "entry";   // the admin looking at the team's view
     if ((s.role === "entry" || asTeam) && !entryAllowed(pathname)) {
       if (isApi) return NextResponse.json({ error: "Your login does not open this." }, { status: 403 });
-      return redirectToPath("/desk", 307);
+      return redirectToPath("/desk", req, 307);
     }
     return NextResponse.next();
   }
   if (shareKeyOk(req.headers)) return NextResponse.next();
   if (isApi) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
-  return redirectToPath(`/login?next=${encodeURIComponent(pathname + search)}`, 307);
+  return redirectToPath(`/login?next=${encodeURIComponent(pathname + search)}`, req, 307);
 }
 
 export const config = {
