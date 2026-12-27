@@ -69,7 +69,7 @@ const STEPS: Step[] = [
   { n: "7", title: "Value addition", points: ["40% of (pipe + hub/gudgeons or flange + shaft), unless changed."] },
   { n: "8", title: "Coating", points: ["Finished dia × face length × coating rate / 100. The rate is the rate card's Std (or Min), or typed."] },
   { n: "9", title: "Machining", points: ["The machining table, next size up of finished dia. Above the largest size in the table (1200), the largest size's cost is used."] },
-  { n: "10", title: "Sleeve and other charges", points: ["Typed. If “other” is described but has no price, the total stays NA."] },
+  { n: "10", title: "Sleeve and other charges", points: ["Typed, and optional. Left blank, nothing is added to the total."] },
   { n: "11", title: "Total, final price and approval", points: [
     "Total = every part added up; NA if any part is NA (the red boxes say which). Every number can be typed over.",
     "Final price (optional): type a price, or reduce / add an amount or a percentage. This is the price that goes on the quotation.",
@@ -169,7 +169,7 @@ export default async function DashboardRules() {
           { t: "Value addition", d: `${NEW_ROLL_MARGIN}% of (pipe + hub/gudgeons or flange + shaft), unless changed. A flange roller has no shaft in it.`, tag: "typed" },
           { t: "Coating cost", d: "Finished dia × face length × coating rate / 100. The rate is the rate card's Std (or Min); type your own to override.", tag: "typed" },
           { t: "Machining", d: `Machining table, next size up of finished dia (up to 150 uses 150; above ${mach[mach.length - 1]?.upTo ?? 1200} the largest size's cost is used).` },
-          { t: "Sleeve, other charges", d: "Typed. If “other” is described but has no price, the total stays NA.", tag: "typed" },
+          { t: "Sleeve, other charges", d: "Typed, and optional. Left blank, nothing is added to the total.", tag: "typed" },
           { t: "Total", d: "Pipe + hub/gudgeons or flange + shaft + value addition + coating + machining + sleeve + other. NA if any part is NA." },
         ]} />
       </div>

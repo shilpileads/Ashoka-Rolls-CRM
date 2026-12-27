@@ -54,10 +54,10 @@ export function RuleLines({ text }: { text: string }) {
 }
 
 /** The table behind a section, closed until wanted: says which row is in use, opens to show every row so another can be chosen. */
-export function Pickable({ title, using, children, note }: { title: string; using: ReactNode; children: ReactNode; note?: ReactNode }) {
+export function Pickable({ title, using, children, note, link }: { title: string; using: ReactNode; children: ReactNode; note?: ReactNode; link?: string }) {
   return (
     <details className="pk">
-      <summary><span>{title}</span><em>{using}</em><u>see table / change</u></summary>
+      <summary><span>{title}</span><em>{using}</em><u>{link ?? "see table / change"}</u></summary>
       {note ? <div className="e">{note}</div> : null}
       {children}
     </details>

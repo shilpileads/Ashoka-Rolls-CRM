@@ -59,7 +59,7 @@ export default function NewRollClean({ tables: T, initial, initialTyped, bar, pi
     ...CI_MIN_THK.map((x) => ({ label: `Dia ${x.dia}: minimum ${x.min} + ${CI_PT_EXTRA} = ${x.min + CI_PT_EXTRA} mm`, v: x.min + CI_PT_EXTRA, hint: i.dia != null && ciMinThk(i.dia) === x.min ? "this is the minimum for this roller's dia" : undefined })),
   ];
   const byHand = c.typed.includes("pipeMetal") || c.typed.includes("shaftMetal");
-  const ap = byHand ? 0 : i.pipeMetal || i.shaftMetal ? 1 : r.decided.rule === 2 || r.decided.rule === 3 ? r.decided.rule : 0;
+  const ap = byHand ? 0 : i.pipeMetal || i.shaftMetal ? 1 : r.decided.rule >= 2 ? r.decided.rule : 0;
   const total = i.finalPrice ?? r.total;
   const kept = useVersions(bar.enquiryId, bar.rollId, false, c.saved + c.status);
   const baseNote = i.finalPrice != null && r.total != null ? `As per costing: Rs ${fmt(Math.round(r.total))}` : undefined;
@@ -67,7 +67,7 @@ export default function NewRollClean({ tables: T, initial, initialTyped, bar, pi
   const approved = c.status === "approved";
   const was = (sec: Section) => <Was kind="new_roll" sec={sec} inputs={i} result={r} state={kept} />;   // what changed, inside its own section
   const heads = (label: string) => headCosts("new_roll", i, r, kept, label);   // one total per costing in the section headings
-  const metalWhy = ap === 1 ? "written on the drawing / enquiry" : ap === 2 ? "drawing shows shrink-fitted hub/gudgeons" : ap === 3 ? "drawing shows flanges and bolts" : byHand ? "chosen by you" : r.decided.pipe ? "by the dia / shell rules" : "not decided yet";
+  const metalWhy = ap === 1 ? "written on the drawing / enquiry" : ap === 2 ? "drawing shows shrink-fitted hub/gudgeons" : ap === 3 ? "drawing shows flanges and bolts" : byHand ? "chosen by you" : r.decided.pipe ? r.decided.why : "not decided yet";
 
   return (
     <div className={`cd clean${dark ? " dark" : ""}`}>
@@ -100,7 +100,7 @@ export default function NewRollClean({ tables: T, initial, initialTyped, bar, pi
           <MetalPick label="Pipe metal" suggested={!i.pipeMetal && !!r.decided.pipe} bad={!r.decided.pipe} value={i.pipeMetal || r.decided.pipe} opts={[["Steel", "Steel"], ["Cast iron", "Cast iron"]]} onPick={(m) => set({ pipeMetal: m }, "pipeMetal")} />
           <MetalPick<Metal> label={ci ? "Hub/Gudgeons metal (not used: flanges)" : "Hub/Gudgeons metal"} faded={ci} suggested={!i.hubMetal && !ci} value={ci ? "" : i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron")} opts={[["Cast iron", "Cast iron"], ["Steel", "Steel"]]} onPick={(m) => set({ hubMetal: m }, "hubMetal")} />
           <MetalPick<"C.S" | "Cast iron"> label={st ? "Flange metal (not used: hub/gudgeons)" : "Flange metal"} faded={st} suggested={!i.flangeMetal && ci} value={st ? "" : r.flangeMetal ?? ""} opts={[["C.S", "C.S"], ["Cast iron", "Cast iron"]]} onPick={(m) => set({ flangeMetal: m }, "flangeMetal")} />
-          <MetalPick label="Shaft metal" faded={!r.shaftOn} bad={r.shaftOn && !r.decided.shaft} value={i.shaftMetal} opts={[["Steel", "Steel"], ["Cast iron", "Cast iron"]]} onPick={(m) => set({ shaftMetal: m }, "shaftMetal")} />
+          <MetalPick label="Shaft metal" faded={!r.shaftOn} bad={r.shaftOn && !r.decided.shaft} suggested={!i.shaftMetal && !!r.decided.shaft} value={i.shaftMetal || r.decided.shaft} opts={[["Steel", "Steel"], ["Cast iron", "Cast iron"]]} onPick={(m) => set({ shaftMetal: m }, "shaftMetal")} />
         </div>
         <MetalsNote roller={r.line?.roller ?? ""} coating={r.line?.coating ?? ""} dia={i.dia} fl={i.fl} pipe={r.decided.pipe} hub={st ? (i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron")) : ci ? "not used (flanges instead)" : ""} shaft={r.shaftOn ? r.decided.shaft : ci ? "not used (flange roller: shaft ends are part of the flanges)" : ""} why={metalWhy} thk={r.pt ?? null} />
         <details className="pk">
@@ -185,11 +185,16 @@ Flange metal: ${r.flangeMetal === "Cast iron" ? `Cast iron, Rs ${rateOf("Cast ir
         hint={`Weight = OD × OD × 3.14 × 7.8 × length / 4,000,000, then × the shaft metal rate\nShaft OD: from the drawing / enquiry, else last 2 digits of the bearing number × 6.5${r.shaftOd != null ? " = " + fmt(r.shaftOd) : ""}`}>
         <Fields>
           <F l="Shaft OD (mm)" rule={`From the drawing / enquiry, else last 2 digits of the bearing number × 6.5${r.shaftOd != null ? " = " + fmt(r.shaftOd) : ""}`}><Num value={i.shaftOd} bad={na("shaftOd")} amber={r.shaftOdSrc === "rule"} placeholder={r.shaftOdSrc === "rule" && r.shaftOd != null ? String(r.shaftOd) : ""} onChange={(v) => set({ shaftOd: v }, "shaftOd")} /></F>
-          <F l="Shaft length (mm)"><Num value={i.shaftLen} bad={na("shaftLen")} onChange={(v) => set({ shaftLen: v }, "shaftLen")} /></F>
+          <F l="Shaft length (mm)" rule="Worked out from the drawing (see below). Type a length to replace it."><Num value={i.shaftLen} bad={na("shaftLen")} amber={r.shaftLenSrc === "rule"} placeholder={r.shaftLenSrc === "rule" && r.shaftLen != null ? String(r.shaftLen) : ""} onChange={(v) => set({ shaftLen: v }, "shaftLen")} /></F>
           <F l="Shaft weight (kg)" rule={"OD × OD × 3.14 × 7.8 × length / 4,000,000"}><Num value={i.shaftWeightOv ?? null} amber={r.shaftWeightSrc === "rule"} bad={r.shaftWeight == null} placeholder={r.shaftWeight != null ? fmt(r.shaftWeight) : "NA"} onChange={(v) => set({ shaftWeightOv: v }, "shaftWeightOv")} /></F>
           <F l="Metal rate (Rs/kg)" rule={"By the shaft OD: below 220 mm Rs 80, 220 mm and above Rs 95"}><Num value={i.shaftRateOv ?? null} amber={i.shaftRateOv == null && r.shaftRate != null} bad={r.shaftOn && r.shaftRate == null} placeholder={r.shaftRate != null ? String(r.shaftRate) : "NA"} onChange={(v) => set({ shaftRateOv: v }, "shaftRateOv")} /></F>
           <F l="Shaft cost (Rs)" rule={"Shaft weight × metal rate"}>{OvNum("shaftCost", i.ov?.shaftCost == null ? r.shaftCost : null)}</F>
         </Fields>
+        <Pickable title="Shaft length, weight and cost: the working" link="see working" using={r.shaftLen != null ? `length ${fmt(r.shaftLen)} mm${r.shaftWeight != null ? ` · ${fmt(Math.round(r.shaftWeight * 100) / 100)} kg` : ""}` : "needs the journal steps from the drawing, or type the length"} note="Worked out from the drawing's journal steps. To use another length, type it in the Shaft length box.">
+          <div className="tw"><table className="tbl"><thead><tr><th>Step</th><th>Working</th><th>Result</th></tr></thead><tbody>
+            {(r.shaftRows ?? []).map((x, k) => <tr key={k} style={x[0] === "Shaft length" || x[0] === "Shaft cost" ? { fontWeight: 700 } : undefined}><td>{x[0]}</td><td>{x[1]}</td><td>{x[2]}</td></tr>)}
+          </tbody></table></div>
+        </Pickable>
         {was("shaft")}
       </Sec>
 
@@ -225,7 +230,7 @@ Flange metal: ${r.flangeMetal === "Cast iron" ? `Cast iron, Rs ${rateOf("Cast ir
         <Fields>
           <F l="Sleeve cost (Rs)"><Num value={i.sleeveCost} onChange={(v) => set({ sleeveCost: v }, "sleeveCost")} /></F>
           <F l="Other charges: what"><Txt value={i.otherWhat} onChange={(v) => set({ otherWhat: v }, "otherWhat")} /></F>
-          <F l="Other charges (Rs)" tip="If 'what' is filled and this is blank, the total stays NA."><Num value={i.otherAmount} bad={r.otherPending} onChange={(v) => set({ otherAmount: v }, "otherAmount")} /></F>
+          <F l="Other charges (Rs)" tip="Optional. Left blank, nothing is added to the total."><Num value={i.otherAmount} onChange={(v) => set({ otherAmount: v }, "otherAmount")} /></F>
         </Fields>
         {was("other")}
       </Sec>
@@ -244,7 +249,7 @@ Flange metal: ${r.flangeMetal === "Cast iron" ? `Cast iron, Rs ${rateOf("Cast ir
             const dims =
               p.key === "pipe" ? `OD ${mm(r.od)} × thickness ${mm(r.pt)} × length ${mm(r.pipeLen)} mm (ID ${mm(r.id)})`
               : p.key === "casting" ? (ci ? `Flange table size ${r.flangeSize ?? "NA"} · bearing ${r.bearingSize ?? "NA"} (pipe OD ${mm(r.od)})` : `Hub/Gudgeons table up to ${r.hubRow?.upTo ?? "NA"} (pipe OD ${mm(r.od)})`)
-              : p.key === "shaft" ? `OD ${mm(r.shaftOd)} × length ${mm(i.shaftLen)} mm`
+              : p.key === "shaft" ? `OD ${mm(r.shaftOd)} × length ${mm(r.shaftLen ?? i.shaftLen)} mm`
               : p.key === "margin" ? `${i.marginPct ?? "NA"}% on pipe + ${ci ? "flange" : "hub/gudgeons"}${r.shaftOn ? " + shaft" : ""}`
               : p.key === "coating" ? `Dia ${mm(i.dia)} × face length ${mm(i.fl)} mm × Rs ${r.coatRate ?? "NA"} / 100 · thickness ${mm(r.coatThk)} mm`
               : p.key === "machining" ? `Finished dia ${mm(i.dia)} mm${r.machRow ? ` · table up to ${r.machRow.upTo}` : ""}` : "";

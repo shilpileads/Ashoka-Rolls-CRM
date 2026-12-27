@@ -36,6 +36,13 @@ export function Num({ value, onChange, bad, amber, placeholder, title }: { value
   return <input type="number" value={value ?? ""} placeholder={placeholder ?? ""} title={title} className={bad ? "miss" : amber ? "asm" : ""}
     onChange={(e) => onChange(e.target.value === "" ? null : Number.isFinite(+e.target.value) ? +e.target.value : null)} />;
 }
+/** The working of a figure as plain lines: the formula with the real numbers. */
+export const Working = ({ title, lines }: { title: string; lines?: string[] }) => (lines && lines.length ? (
+  <div style={{ margin: "10px 0 2px", padding: "8px 12px", border: "1px solid rgba(127,127,127,.35)", borderRadius: 8, background: "rgba(127,127,127,.07)", fontSize: 12.5, lineHeight: 1.65 }}>
+    <div style={{ fontWeight: 700, marginBottom: 2 }}>{title}</div>
+    {lines.map((l, k) => <div key={k}>{l}</div>)}
+  </div>
+) : null);
 export const Txt = ({ value, onChange, bad, placeholder, list }: { value: string; onChange: (v: string) => void; bad?: boolean; placeholder?: string; list?: string }) => (
   <input type="text" value={value} placeholder={placeholder ?? ""} className={bad ? "miss" : ""} list={list} autoComplete={list ? "off" : undefined} onChange={(e) => onChange(e.target.value)} />
 );

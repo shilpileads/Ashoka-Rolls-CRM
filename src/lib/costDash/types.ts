@@ -45,6 +45,8 @@ export interface NewRollInput extends Header {
   pipeThk: number | null;
   rawFinish: "" | "Raw" | "Finish";
   shaftOd: number | null; shaftLen: number | null;
+  journalLens?: string;               // the journal steps on ONE side of the roll from the drawing, e.g. "45+87+70+49": the shaft length is worked out from them
+  insideEach?: number | null;         // mm of shaft inside the hub on each side (blank = the rule: 300 under 500 mm dia, 500 from 500 mm dia)
   marginPct: number | null;
   sleeveCost: number | null; otherWhat: string; otherAmount: number | null;
   // every calculated value can be typed over by hand (a typed value always wins); all optional so costings saved earlier still open
@@ -66,7 +68,7 @@ export interface NewRollResult {
   coatThk: number | null; coatThkSrc: Src | null;
   od: number | null; finishedOd: number | null; odAllow: number; odSrc: Src | null;
   ptRow: PipeThkRow | null; pt: number | null; ptSrc: Src | null; ptNote: string | null; pipeLen: number | null; quoteOd: number | null; id: number | null;
-  decided: { pipe: Metal; hub: Metal; shaft: Metal; rule: 0 | 1 | 2 | 3 | 4; why: string };
+  decided: { pipe: Metal; hub: Metal; shaft: Metal; rule: 0 | 1 | 2 | 3 | 4 | 5 | 6; why: string };
   pipeWeightSrc: Src | null; hubWeightSrc: Src | null; flangeSizeSrc: Src | null; bearingSizeSrc: Src | null; flangeWeightSrc: Src | null; shaftWeightSrc: Src | null;
   pipeWeight: number | null; pipeRate: number | null; pipeCost: number | null;
   hubRow: HubRow | null; hubWeight: number | null; hubRate: number | null; hubCost: number | null;
@@ -75,11 +77,12 @@ export interface NewRollResult {
   flangeSize: number | null; bearingSize: number | null; flangeWeight: number | null; flangeCost: number | null;
   casting: number | null; castingLabel: "Hub" | "Flange";
   shaftOn: boolean;                     // false for a Cast iron pipe (flange): no shaft is costed
+  shaftLen: number | null; shaftLenSrc: Src | null; journalSum: number | null; insideEachUsed: number | null; shaftWork: string[]; shaftRows: [string, string, string][];   // the shaft length, where it came from, and the working in plain lines
   shaftOd: number | null; shaftOdSrc: Src | null; shaftWeight: number | null; shaftRate: number | null; shaftCost: number | null;
   marginPct: number | null; margin: number | null;
   coatRate: number | null; coatRateSrc: Src | null; coatCost: number | null;
   machRow: MachRow | null; machAbove: boolean; machCost: number | null;
-  sleeveCost: number; otherAmount: number; otherPending: boolean;
+  sleeveCost: number; otherAmount: number;
   parts: Part[];
   total: number | null;
   na: string[];                         // field ids that are NA (shown red)

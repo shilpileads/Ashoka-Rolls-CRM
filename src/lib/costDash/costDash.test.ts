@@ -66,11 +66,12 @@ test("B. New Roller: New Felt Roller with Ebonite coating, dia 235 x 2970", () =
   assert.equal(r2(s.pipeCost), 23260.47); assert.equal(r2(c.pipeCost), 35920.35);   // Cast iron pipe: +30 mm on the OD, so a thicker table row
   assert.equal(s.hubWeight, 120); assert.equal(s.hubCost, 10800);
   assert.equal(r2(s.coatCost), 10469.25); assert.equal(s.machCost, 8000);
-  // "Bearing housing & bracket" has no price: total stays NA even when everything else is given
-  const all = costNewRoll({ ...i, pipeMetal: "Steel", shaftMetal: "Steel", shaftOd: 60, shaftLen: 3200 }, T);
-  assert.equal(all.total, null);
-  assert.ok(all.missing.some((m) => m.item.startsWith("Price of Bearing housing & bracket")));
-  assert.notEqual(costNewRoll({ ...i, pipeMetal: "Steel", shaftMetal: "Steel", shaftOd: 60, shaftLen: 3200, otherAmount: 5000 }, T).total, null);
+  // "Bearing housing & bracket" has no price: other charges are optional, so the total is still worked out
+  const full = { ...i, pipeMetal: "Steel" as const, shaftMetal: "Steel" as const, shaftOd: 60, shaftLen: 3200 };
+  const all = costNewRoll(full, T), priced = costNewRoll({ ...full, otherAmount: 5000 }, T);
+  assert.notEqual(all.total, null);
+  assert.equal(r2((priced.total as number) - (all.total as number)), 5000);
+  assert.ok(!all.missing.some((m) => m.item.startsWith("Price of")));
 });
 
 test("C. Job Work: Meenu Paper Mills, re-coating + grinding, 800 x 2450, qty 2", () => {
@@ -241,4 +242,35 @@ test("N. flange size is the table size NEAREST to the pipe OD (2026-11-26): 1230
   assert.equal(costNewRoll({ ...base, pipeOdOv: 1230, rulesV: 1 }, T).flangeSize, 1400); // an older approved costing keeps the way it was worked out
   const ci = costNewRoll({ ...base, pipeOdOv: 1230, flangeMetal: "Cast iron" as const }, T);
   assert.equal(ci.flangeMetal, "Cast iron"); assert.equal(ci.flangeRate, 115);
+});
+
+test("Shaft length is worked out from the journal steps (dryer screen roll 290 x 4360, steps 45+87+70+49)", () => {
+  const base = { ...NR, line: lineOf("Felt Roll", "Ash Nite"), dia: 290, fl: 4360, pipeMetal: "Steel" as const, shaftMetal: "Steel" as const, shaftOd: 130 };
+  const a = costNewRoll({ ...base, journalLens: "45+87+70+49" }, T);
+  assert.equal(a.journalSum, 251); assert.equal(a.insideEachUsed, 300); assert.equal(a.shaftLen, 502 + 600); assert.equal(a.shaftLenSrc, "rule");
+  assert.ok(a.shaftWork.some((l) => l.includes("251")) && a.shaftWork.some((l) => l.includes("1,102")));
+  assert.equal(r2(a.shaftWeight), r2((130 * 130 * 3.14 * 7.8 * 1102) / 4e6));
+  assert.equal(costNewRoll({ ...base, journalLens: "45+87+70+49", dia: 500 }, T).shaftLen, 502 + 1000);        // 500 mm dia and above: 500 mm each side
+  assert.equal(costNewRoll({ ...base, journalLens: "45+87+70+49", shaftLen: 1500 }, T).shaftLen, 1500);        // a typed length always wins
+  assert.equal(costNewRoll({ ...base, journalLens: "45+87+70+49", insideEach: 500 }, T).shaftLen, 1502);       // the length inside the hub can be typed
+  assert.equal(costNewRoll(base, T).shaftLen, null);                                                              // nothing to work it from: NA
+});
+
+test("A press felt roll is the Felt Roll of the Press section, not a press roll", () => {
+  const k = matchLine("Press Felt Roll Journal dia 85/107/130 mm; lock nut KM 17, lock washer MB 17", T);
+  assert.equal(k, lineOf("Felt Roll", "Ash Nite"));
+  assert.equal(T.rateCard[k as number].section, "Press");
+  assert.equal(matchLine("Press Top Roll - Plain", T), lineOf("Press Top Roll - Plain", "Ash Rock"));
+  assert.equal(matchLine("Dryer Screen Roll", T) != null, true);
+});
+
+test("Metals are decided by the roller type and size, with the reason (rules 4-6)", () => {
+  const felt = costNewRoll({ ...NR, line: lineOf("Felt Roll", "Ash Nite"), dia: 290, fl: 4515 }, T);
+  assert.equal(felt.decided.pipe, "Steel"); assert.equal(felt.decided.shaft, "Steel"); assert.equal(felt.decided.rule, 6); assert.ok(/290/.test(felt.decided.why));
+  const press = costNewRoll({ ...NR, line: lineOf("Press Top Roll - Plain", "Ash Rock"), dia: 600, fl: 3000 }, T);
+  assert.equal(press.decided.pipe, "Cast iron"); assert.equal(press.decided.rule, 6);
+  assert.equal(costNewRoll({ ...NR, line: lineOf("Felt Roll", "Ash Nite"), dia: 900, fl: 3000 }, T).decided.rule, 4);
+  assert.equal(costNewRoll({ ...NR, line: lineOf("Felt Roll", "Ash Nite"), dia: 290, fl: 3000, pipeThk: 70 }, T).decided.pipe, "Cast iron");
+  assert.equal(costNewRoll({ ...NR, line: lineOf("Felt Roll", "Ash Nite"), dia: 290, fl: 3000, pipeMetal: "Cast iron" }, T).decided.rule, 1);   // by hand always wins
+  assert.equal(costNewRoll({ ...NR, dia: 290, fl: 3000 }, T).decided.pipe, "");                                                                // no roller known: not guessed
 });

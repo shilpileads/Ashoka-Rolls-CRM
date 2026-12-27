@@ -1,4 +1,4 @@
-// One idempotent SQL script. Plain Postgres so it runs on local PGlite and hosted Neon unchanged.
+// One idempotent SQL script. Plain Postgres so it runs on PGlite (local) and Neon (hosted) unchanged.
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS app_schema_migrations (
   version int PRIMARY KEY,
@@ -159,7 +159,8 @@ CREATE TABLE IF NOT EXISTS payments (
   id serial PRIMARY KEY,
   enquiry_id int NOT NULL REFERENCES enquiries(id) ON DELETE CASCADE,
   invoice_id int REFERENCES invoices(id),
-  paid_on date, amount double precision, mode text, reference text
+  paid_on date, amount double precision, mode text, reference text,
+  confirm_mail text
 );
 
 CREATE TABLE IF NOT EXISTS documents (

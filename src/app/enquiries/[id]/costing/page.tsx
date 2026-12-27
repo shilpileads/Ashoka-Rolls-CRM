@@ -18,6 +18,7 @@ import NewRollClean from "@/components/costdash/NewRollClean";
 import JobWorkClean from "@/components/costdash/JobWorkClean";
 import type { JobWorkInput, NewRollInput } from "@/lib/costDash/types";
 import type { BarProps } from "@/components/costdash/useCosting";
+import { resolveLocation } from "@/lib/clientLocation";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function CostingPage({ params, searchParams }: { params: Pr
   const cl = (await query<{ id: number; in_tally: boolean; customer_type: string | null; city: string | null; won: number }>(
     "SELECT c.id, c.in_tally, c.customer_type, c.city, (SELECT count(*)::int FROM enquiries w WHERE w.client_id=c.id AND w.status='won' AND w.duplicate_of IS NULL) AS won FROM enquiries e JOIN clients c ON c.id=e.client_id WHERE e.id=$1", [id]).catch(() => []))[0];
   const eq0 = (await query<{ mid: number | null; d: string | null }>("SELECT sales_manager_id AS mid, enquiry_date::text AS d FROM enquiries WHERE id=$1", [id]).catch(() => []))[0];
-  const enqEdit = { managerId: eq0?.mid ?? null, managers: allUsers.filter((u) => u.role === "sales").map((u) => ({ id: u.id, name: u.name })), dateIso: eq0?.d ? eq0.d.slice(0, 10) : null };   // the sheet's enquiry fields can be changed right on it
+  const enqEdit = { managerId: eq0?.mid ?? null, managers: allUsers.filter((u) => u.role === "sales" || u.name === "Mohit" || u.id === eq0?.mid).map((u) => ({ id: u.id, name: u.name })), dateIso: eq0?.d ? eq0.d.slice(0, 10) : null };   // the sheet's enquiry fields can be changed right on it
   const clientKind = cl ? (cl.in_tally ? "Client" : "Lead") : undefined;   // a client = in Tally; every other company is a lead
   const contactOptions: string[] = [];
   if (cl) {
@@ -76,6 +77,8 @@ export default async function CostingPage({ params, searchParams }: { params: Pr
     for (const c of cities) contactOptions.push(c);
     for (const n of names) { contactOptions.push(n); if (cities[0]) contactOptions.push(`${n}, ${cities[0]}`); }
   }
+  { const rl = await resolveLocation(id).catch(() => null); if (rl?.text) contactOptions.unshift(rl.text);   // where the company is (Tally / earlier quotation / web) is always offered
+    const sib = await query<{ c: string }>("SELECT DISTINCT inputs->>'contact' AS c FROM enquiry_costings WHERE enquiry_id=$1::int AND COALESCE(inputs->>'contact','')<>''", [id]).catch(() => []); for (const s of sib) contactOptions.unshift(s.c); }
   // the drawings kept with the enquiry (linked files and mail attachments), so the clean sheet can open them
   const drawings: { name: string; href: string; key: string }[] = [];
   if (clean) {

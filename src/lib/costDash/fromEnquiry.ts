@@ -4,12 +4,13 @@ import { NOT_BLANK_ROLL } from "../blankRoll";
 import { query } from "../db";
 import { jobOptionFrom, matchLine, parseEnquiryText } from "./parse";
 import { upperEnd } from "./newRoll";
+import { resolveLocation } from "../clientLocation";
 import type { Header, JobOption, JobWorkInput, Metal, NewRollInput, Tables } from "./types";
 
 export interface RollRow {
   id: number; line_no: number; section: string | null; roll_type: string | null; coating: string | null; position: string | null; qty: number; drawing_no: string | null;
   dia: number | null; fl: number | null; camber: string | null; other_spec: string | null; coating_thickness: string | null; hardness: string | null; repair_work: string | null;
-  bearing_no: string | null; bearing_centre: number | null; shaft_od: number | null; shaft_len: number | null; shell_material: string | null; shaft_material: string | null; shell_od: number | null; shell_thk: number | null;
+  bearing_no: string | null; bearing_centre: number | null; shaft_od: number | null; shaft_len: number | null; journal_lens: string | null; shell_material: string | null; shaft_material: string | null; shell_od: number | null; shell_thk: number | null;
   work_kind: string | null; field_status: Record<string, string> | null;
 }
 /** The type of work of one roller line: its own setting if it has one, else the enquiry's type. */
@@ -32,7 +33,7 @@ export async function loadEnquiryBits(enquiryId: number): Promise<{ enquiry: Enq
      FROM enquiries e JOIN clients c ON c.id=e.client_id LEFT JOIN contacts ct ON ct.id=e.contact_id LEFT JOIN client_addresses ad ON ad.id=e.address_id LEFT JOIN app_users u ON u.id=e.sales_manager_id WHERE e.id=$1`, [enquiryId]);
   if (!e[0]) return null;
   const rolls = await query<RollRow>(
-    `SELECT id, line_no, section, roll_type, coating, position, qty, drawing_no, dia, fl, camber, other_spec, coating_thickness, hardness, repair_work, bearing_no, bearing_centre, shaft_od, shaft_len, shell_material, shaft_material, shell_od, shell_thk, work_kind, field_status
+    `SELECT id, line_no, section, roll_type, coating, position, qty, drawing_no, dia, fl, camber, other_spec, coating_thickness, hardness, repair_work, bearing_no, bearing_centre, shaft_od, shaft_len, journal_lens, shell_material, shaft_material, shell_od, shell_thk, work_kind, field_status
      FROM enquiry_rolls WHERE enquiry_id=$1 AND ${NOT_BLANK_ROLL()} ORDER BY line_no, id`, [enquiryId]);
   const m = await query<{ t: string | null }>("SELECT left(body_text, 2500) AS t FROM emails WHERE enquiry_id=$1 AND direction='in' ORDER BY sent_at LIMIT 1", [enquiryId]);
   return { enquiry: e[0], rolls, mailText: m[0]?.t ?? "" };
@@ -48,8 +49,11 @@ export async function pickFromEnquiry(enquiryId: number, rollId: number | null, 
   const p = parseEnquiryText(text, T);
 
   const kind = kindOfRoll(roll, e.enquiry_type);
+  const loc = await resolveLocation(enquiryId).catch(() => ({ text: [e.address, e.city, e.state].filter(Boolean).join(", "), src: null as null, note: "" }));   // where the company is: the app / Tally address, else earlier quotations, else the web
+  // the location is the enquiry's: when nothing is known for the company, the text already typed on another roller line of this enquiry is used
+  const sibLoc = loc.src == null ? (await query<{ c: string }>("SELECT inputs->>'contact' AS c FROM enquiry_costings WHERE enquiry_id=$1::int AND COALESCE(inputs->>'contact','')<>'' ORDER BY updated_at DESC LIMIT 1", [enquiryId]).catch(() => []))[0]?.c ?? "" : "";
   const header: Header = {
-    client: e.client ?? "", contact: [e.contact, e.address, e.city, e.state].map((x) => (x ?? "").replace(/\s*\n\s*/g, ", ").replace(/[,\s]+$/, "").trim()).filter((x, k, all) => x && all.findIndex((y, j) => j !== k && y.toLowerCase().includes(x.toLowerCase()) && (y.length > x.length || j < k)) < 0).join(", "), enquiryNo: dateTxt(e.enquiry_date),
+    client: e.client ?? "", contact: [sibLoc ? "" : e.contact, sibLoc || loc.text].map((x) => (x ?? "").replace(/\s*\n\s*/g, ", ").replace(/[,\s]+$/, "").trim()).filter((x, k, all) => x && all.findIndex((y, j) => j !== k && y.toLowerCase().includes(x.toLowerCase()) && (y.length > x.length || j < k)) < 0).join(", "), enquiryNo: dateTxt(e.enquiry_date),
     salesManager: e.manager ?? "", drawingNo: roll?.drawing_no ?? "",
   };
   // roller line: the roller line's own words first, then the whole text
@@ -96,7 +100,7 @@ export async function pickFromEnquiry(enquiryId: number, rollId: number | null, 
     ...header, line, qty: roll?.qty ?? p.qty, dia, fl, coatThk: thkGiven, coatRate: null, rateUse: "Std",
     bearingNo: roll?.bearing_no ?? p.bearingNo, bearingCentre: roll?.bearing_centre ?? null, bearingHouse: null, sleeve: "",
     pipeMetal: metalOf(roll?.shell_material ?? null), hubMetal: "", shaftMetal: metalOf(roll?.shaft_material ?? null), shrinkHub: false, flanges: false,
-    pipeThk: roll?.shell_thk ?? null, rawFinish: "", shaftOd: roll?.shaft_od ?? p.shaftOd, shaftLen: roll?.shaft_len ?? p.shaftLen,
+    pipeThk: roll?.shell_thk ?? null, rawFinish: "", shaftOd: roll?.shaft_od ?? p.shaftOd, shaftLen: roll?.shaft_len ?? p.shaftLen, journalLens: roll?.journal_lens ?? "",
     marginPct: 40, sleeveCost: null, otherWhat: p.otherWhat, otherAmount: null, rulesV: 2,
   };
   const jobWork: JobWorkInput = {
@@ -104,6 +108,7 @@ export async function pickFromEnquiry(enquiryId: number, rollId: number | null, 
     coatRate: null, coatUse: "Std", grindKey: null, grindRate: null, grindUse: "Std", repairKey: null, repairRate: null, repairUse: "Std", sides: p.sides, otherRepair: null,
   };
   const bits: string[] = [`Client: ${header.client}`, `Work: ${kind === "new_roll" ? "New roller" : "Job work"}`];
+  if (loc.src && loc.src !== "tally") bits.push(`Location ${loc.note}`);
   if (line != null) bits.push(`Roller line: ${T.rateCard[line].roller} | ${T.rateCard[line].coating}`);
   if (dia != null) bits.push(`Size: ${dia} x ${fl ?? "NA"} mm`);
   if (kind === "job_work" && option != null) bits.push(`Job work: option ${option + 1}`);

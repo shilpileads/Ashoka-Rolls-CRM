@@ -148,7 +148,7 @@ export default async function QuotePage({
     const inp = c.inputs ?? {}, nz = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
     return { roll_id: c.roll_id, kind: c.kind, total: nz(inp.quotedPrice) ?? nz(inp.finalPrice) ?? c.total, line: r.line ? { roller: r.line.roller, coating: r.line.coating, thickness: r.line.thickness ?? null } : null,
       od: (r as { quoteOd?: number | null }).quoteOd ?? nz(inp.pipeOdOv) ?? r.finishedOd ?? r.od ?? null, pt: r.pt ?? null, shaftOd: r.shaftOd ?? null, coatRate: r.coatRate ?? null,
-      dia: nz(inp.dia), fl: nz(inp.fl), qty: nz(inp.qty), coatThk: (r as { coatThk?: number | null }).coatThk ?? nz(inp.coatThk), shaftLen: nz(inp.shaftLen), bearingNo: String(inp.bearingNo ?? ""), bearingCentre: nz(inp.bearingCentre), pipeMetal: String(inp.pipeMetal ?? ""), pipeCI: (r as { decided?: { pipe?: string } }).decided?.pipe === "Cast iron",
+      dia: nz(inp.dia), fl: nz(inp.fl), qty: nz(inp.qty), coatThk: (r as { coatThk?: number | null }).coatThk ?? nz(inp.coatThk), shaftLen: (r as { shaftLen?: number | null }).shaftLen ?? nz(inp.shaftLen), bearingNo: String(inp.bearingNo ?? ""), bearingCentre: nz(inp.bearingCentre), pipeMetal: String(inp.pipeMetal ?? ""), pipeCI: (r as { decided?: { pipe?: string } }).decided?.pipe === "Cast iron",
       flags: r.flags ?? null, grindRate: r.grindRate ?? null, repairCost: r.repairCost ?? null, repairType: r.repair?.type ?? null, sides: r.sides ?? null, cambering: String(inp.cambering ?? "") };
   });
   // which manufacturing points this job needs, from the metals decided on the costing sheet: a Cast iron pipe takes bolted flanges (no gudgeons, no shaft); a Steel pipe takes gudgeons and a shaft
