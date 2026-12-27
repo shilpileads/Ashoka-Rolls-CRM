@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { one, run } from "@/lib/db";
 import { COOKIE, hoursFor, safeNext, signSession, verifyPassword } from "@/lib/auth";
+import { redirectToPath } from "@/lib/redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const username = String(fd.get("username") ?? "").trim().toLowerCase().slice(0, 60);
   const password = String(fd.get("password") ?? "").slice(0, 200);
   const next = String(fd.get("next") ?? "");
-  const back = (err: string) => NextResponse.redirect(new URL(`/login?err=${err}${next ? `&next=${encodeURIComponent(next)}` : ""}`, req.url), 303);
+  const back = (err: string) => redirectToPath(`/login?err=${err}${next ? `&next=${encodeURIComponent(next)}` : ""}`);
   const t = tries.get(username);
   if (t && t.until > Date.now()) return back("wait");
   const u = username ? await one<{ id: number; name: string; role: string; active: boolean; password_hash: string | null; must_change: boolean }>(
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   }
   tries.delete(username);
   await run("UPDATE app_users SET last_login=now() WHERE id=$1", [u!.id]);
-  const res = NextResponse.redirect(new URL(u!.must_change ? "/account/password?first=1" : safeNext(next), req.url), 303);
+  const res = redirectToPath(u!.must_change ? "/account/password?first=1" : safeNext(next));
   res.cookies.set(COOKIE, signSession({ uid: u!.id, name: u!.name, role: u!.role }), {
     httpOnly: true, sameSite: "lax", path: "/", maxAge: hoursFor(u!.role) * 3600, secure: req.headers.get("x-forwarded-proto") === "https",
   });
