@@ -91,15 +91,40 @@ async function openNeon(): Promise<DbConnection> {
   });
   pool.on("error", (error) => console.error("Unexpected idle Neon database connection error", error));
 
+  let client: PoolClient | undefined;
   try {
-    const { rows } = await pool.query<{ app_users: string | null }>(
-      "SELECT to_regclass('public.app_users') AS app_users",
+    client = await pool.connect();
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(74120501)");
+    await client.query("SELECT set_config('statement_timeout', $1, true)", [`${statementTimeout}ms`]);
+    await client.query("SELECT set_config('lock_timeout', $1, true)", [`${lockTimeout}ms`]);
+
+    const { rows } = await client.query<{ version: number | null }>(
+      "SELECT max(version) AS version FROM app_schema_migrations",
     );
-    if (!rows[0]?.app_users) throw new Error("The configured Neon database has no app_users table; initialize its schema before starting the app.");
+    let version = rows[0]?.version ?? null;
+    if (version === 1) {
+      await client.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS confirm_mail text");
+      await client.query("INSERT INTO app_schema_migrations(version) VALUES (2) ON CONFLICT DO NOTHING");
+      version = 2;
+    }
+    if (version !== 2) {
+      throw new Error("The configured Neon database is not initialized at supported schema version 2; initialize or migrate its schema before starting the app.");
+    }
+    await client.query("COMMIT");
   } catch (error) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Could not roll back Neon schema migration", rollbackError);
+      }
+      client.release();
+    }
     await pool.end();
     throw error;
   }
+  client?.release();
 
   return pgConnection(pool, statementTimeout, lockTimeout);
 }
@@ -134,7 +159,11 @@ async function openLocal(): Promise<DbConnection> {
 }
 
 async function open(): Promise<DbConnection> {
-  const target = process.env.ASHOKA_DB_TARGET ?? "local";
+  const configuredTarget = process.env.ASHOKA_DB_TARGET?.trim();
+  if (process.env.NODE_ENV === "production" && configuredTarget && configuredTarget !== "neon") {
+    throw new Error("Hosted production must use ASHOKA_DB_TARGET=neon.");
+  }
+  const target = process.env.NODE_ENV === "production" ? "neon" : configuredTarget || "local";
   if (target === "neon") {
     const entry = path.resolve(process.argv[1] ?? "").toLowerCase().split(path.sep);
     if (entry.includes("scripts")) throw new Error("Scripts using the shared database adapter are local-only; use a dedicated guarded Neon script instead.");

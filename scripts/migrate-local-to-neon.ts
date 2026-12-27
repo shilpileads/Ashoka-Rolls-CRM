@@ -179,8 +179,8 @@ async function main() {
         throw new Error(`Row count verification failed for ${table}. The target is partial; do not point the app at it.`);
       }
     }
-    await target.query("INSERT INTO app_schema_migrations(version) VALUES (1)");
-    console.log(`Verified ${ordered.length} tables. Neon schema version 1 is marked ready.`);
+    await target.query("INSERT INTO app_schema_migrations(version) VALUES (2)");
+    console.log(`Verified ${ordered.length} tables. Neon schema version 2 is marked ready.`);
   } finally {
     await source.close();
     await target.end();

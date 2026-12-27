@@ -78,7 +78,7 @@ const NEW_ROLL_PARTS: Row[] = [
   { label: "Hub / Gudgeons or Flange", value: part("casting"), money: true,
     sub: (i, r) => (r.decided?.pipe === "Cast iron" ? stands(r.flangeWeight, r.flangeRate, r.flangeMetal ?? "C.S") : stands(r.hubWeight, r.hubRate, i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron"))),
     rule: (x) => (x.r.decided?.pipe === "Cast iron" ? `Flange table size ${x.r.flangeSize ?? "NA"} · bearing ${x.r.bearingSize ?? "NA"} (pipe OD ${mm(x.r.od)})` : `Hub/Gudgeons table up to ${x.r.hubRow?.upTo ?? "NA"} (pipe OD ${mm(x.r.od)})`) },
-  { label: "Shaft", value: part("shaft"), money: true, sub: (_, r) => (r.shaftOn ? stands(r.shaftWeight, r.shaftRate, r.decided?.shaft) : "not used"), rule: (x) => (x.r.shaftOn ? `OD ${mm(x.r.shaftOd)} × length ${mm(x.i.shaftLen)} mm` : "A flange roller has no shaft costed") },
+  { label: "Shaft", value: part("shaft"), money: true, sub: (_, r) => (r.shaftOn ? stands(r.shaftWeight, r.shaftRate, r.decided?.shaft) : "not used"), rule: (x) => (x.r.shaftOn ? `OD ${mm(x.r.shaftOd)} × length ${mm(x.r.shaftLen ?? x.i.shaftLen)} mm` : "A flange roller has no shaft costed") },
   { label: "Value addition", value: part("margin"), money: true, sub: (i) => (i.marginPct != null ? `${i.marginPct}%` : null), rule: (x) => `${x.i.marginPct ?? "NA"}% on pipe + ${x.r.decided?.pipe === "Cast iron" ? "flange" : "hub/gudgeons"}${x.r.shaftOn ? " + shaft" : ""}` },
   { label: "Coating", value: part("coating"), money: true, sub: (_, r) => (r.coatRate != null ? `rate ${r.coatRate}` : null), rule: (x) => `Dia ${mm(x.i.dia)} × face length ${mm(x.i.fl)} mm × Rs ${x.r.coatRate ?? "NA"} / 100 · thickness ${mm(x.r.coatThk)} mm` },
   { label: "Machining", value: part("machining"), money: true, rule: (x) => `Finished dia ${mm(x.i.dia)} mm${x.r.machRow ? ` · table up to ${x.r.machRow.upTo}` : ""}` },
@@ -106,8 +106,8 @@ const totalGroup = (parts: Row[]): Group => ({
 // ---- new roller -------------------------------------------------------------------------------------------------
 const metalWhy = (x: Ctx) => {
   const byHand = x.typed.includes("pipeMetal") || x.typed.includes("shaftMetal");
-  const ap = byHand ? 0 : x.i.pipeMetal || x.i.shaftMetal ? 1 : x.r.decided?.rule === 2 || x.r.decided?.rule === 3 ? x.r.decided.rule : 0;
-  return { ap, why: ap === 1 ? "written on the drawing / enquiry" : ap === 2 ? "drawing shows shrink-fitted hub/gudgeons" : ap === 3 ? "drawing shows flanges and bolts" : byHand ? "chosen by you" : x.r.decided?.pipe ? "by the dia / shell rules" : "not decided yet" };
+  const ap = byHand ? 0 : x.i.pipeMetal || x.i.shaftMetal ? 1 : (x.r.decided?.rule ?? 0) >= 2 ? x.r.decided.rule : 0;
+  return { ap, why: ap === 1 ? "written on the drawing / enquiry" : ap === 2 ? "drawing shows shrink-fitted hub/gudgeons" : ap === 3 ? "drawing shows flanges and bolts" : byHand ? "chosen by you" : x.r.decided?.pipe ? x.r.decided.why : "not decided yet" };
 };
 const odRule = (x: Ctx) => `${isCI(x.i, x.r) ? "Finished dia − 2 × coating + 30 mm machining" : "Finished dia − 2 × coating"}${x.i.dia != null && x.r.coatThk != null && x.r.odSrc === "rule" ? ` = ${fmt(x.i.dia)} − 2 × ${fmt(x.r.coatThk)}${isCI(x.i, x.r) ? " + " + x.r.odAllow : ""} = ${fmt(x.r.od ?? 0)}` : ""}`;
 const thkRule = (x: Ctx) => (x.i.pipeThk != null ? "Typed or from the enquiry: used as given" : x.r.ptNote ? x.r.ptNote : "Average of the table range for the next size up of pipe OD");
@@ -215,7 +215,7 @@ export function newRollGroups(): Group[] {
     ) },
     { title: "4 · Shaft", on: (_, r) => !!r.shaftOn, rows: [
       { label: "Shaft dia (mm)", value: (_, r) => r.shaftOd, control: (x) => <Num value={x.i.shaftOd} bad={na(x.r, "shaftOd")} amber={x.r.shaftOdSrc === "rule"} placeholder={x.r.shaftOdSrc === "rule" && x.r.shaftOd != null ? String(x.r.shaftOd) : ""} onChange={(v) => x.set({ shaftOd: v }, "shaftOd")} />, rule: (x) => `From the drawing / enquiry, else last 2 digits of the bearing number × 6.5${x.r.shaftOd != null ? " = " + fmt(x.r.shaftOd) : ""}` },
-      { label: "Shaft length (mm)", value: (i) => i.shaftLen, control: num("shaftLen") },
+      { label: "Shaft length (mm)", value: (i, r) => r.shaftLen ?? i.shaftLen, control: (x) => <Num value={x.i.shaftLen} bad={na(x.r, "shaftLen")} amber={x.r.shaftLenSrc === "rule"} placeholder={x.r.shaftLenSrc === "rule" && x.r.shaftLen != null ? String(x.r.shaftLen) : ""} onChange={(v) => x.set({ shaftLen: v }, "shaftLen")} />, rule: (x) => (x.r.shaftWork ?? []).slice(0, 4).join("  →  ") || "Journal steps × 2 sides + shaft inside the hub × 2 sides" },
       { label: "Shaft weight (kg)", value: (_, r) => r.shaftWeight, control: typedOver("shaftWeightOv", (r) => r.shaftWeight, (r) => r.shaftWeightSrc === "rule"), rule: () => "OD × OD × 3.14 × 7.8 × length / 4,000,000" },
       { label: "Shaft rate (Rs/kg)", value: (_, r) => r.shaftRate, control: typedOver("shaftRateOv", (r) => r.shaftRate), rule: (x) => "By the shaft OD: below 220 mm Rs 80, 220 mm and above Rs 95. Type to change it for this costing." },
       { label: "Shaft cost", value: part("shaft"), money: true, strong: true, control: ov("shaftCost", (r) => r.shaftCost), rule: () => "Shaft weight × metal rate" },
@@ -239,7 +239,7 @@ export function newRollGroups(): Group[] {
     { title: "8 · Other charges", rows: [
       { label: "Sleeve cost (Rs)", value: (i) => i.sleeveCost, money: true, control: num("sleeveCost", () => false) },
       { label: "Other charges: what", value: (i) => i.otherWhat, control: text("otherWhat") },
-      { label: "Other charges (Rs)", value: (i) => i.otherAmount, money: true, control: num("otherAmount", (x) => !!x.r.otherPending), rule: () => "If 'what' is filled and this is blank, the total stays NA" },
+      { label: "Other charges (Rs)", value: (i) => i.otherAmount, money: true, control: num("otherAmount", () => false), rule: () => "Optional. Left blank, nothing is added to the total." },
     ] },
     totalGroup(NEW_ROLL_PARTS),
   ];

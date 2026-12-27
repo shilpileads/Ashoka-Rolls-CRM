@@ -104,9 +104,9 @@ async function main() {
           throw new Error(`Expected blank business tables, but found rows in: ${populated.join(", ")}.`);
         }
 
-        await client.query("INSERT INTO app_schema_migrations(version) VALUES (1)");
+        await client.query("INSERT INTO app_schema_migrations(version) VALUES (2)");
         await client.query("COMMIT");
-        console.log(`Initialized Neon schema version 1: verified ${tables.length} tables and matching columns.`);
+        console.log(`Initialized Neon schema version 2: verified ${tables.length} tables and matching columns.`);
         console.log("No local business records or attachments were copied; standard baseline rows were added.");
       } catch (error) {
         try {

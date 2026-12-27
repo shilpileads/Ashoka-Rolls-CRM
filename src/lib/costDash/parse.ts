@@ -24,6 +24,9 @@ export function matchLine(text: string, T: Tables): number | null {
     // the client's own words for the rubber: nitrile / NBR / Elapress are Ash Nite (only counts when the roller's own name is in the text too, so a Felt Roll is never picked just for a nitrile mention)
     const alias = r.coating === "Ash Nite" && /\b(nitrile|nbr|elapress|ebonite)\b/.test(low);
     let sc = base + (alias && base >= 1 ? 1 : 0);
+    // the section word counts when the text says it too and the roller's own name does not carry it: "Press Felt Roll" is the Felt Roll of the Press section, not a press roll
+    const secWords = (r.section ?? "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+    if (base >= 1 && secWords.length && !secWords.some((w) => toks.includes(w)) && secWords.every((w) => new RegExp("\\b" + w + "\\b").test(low))) sc += 0.75;
     if (sc >= 2 || (sc >= 1 && toks.length <= 2)) {
       if (r.coating && (low.indexOf(r.coating.toLowerCase()) > -1 || (/ebonite/.test(low) && r.coating === "Ash Nite") || alias)) sc += 0.5;
       if (sc > best) { best = sc; bi = i; }

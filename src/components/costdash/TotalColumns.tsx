@@ -23,7 +23,7 @@ function facts(kind: "new_roll" | "job_work", key: string, c: Col): { dims: stri
   const ci = r.decided?.pipe === "Cast iron";
   if (key === "pipe") return { dims: `OD ${mm(r.od)} × thickness ${mm(r.pt)} × length ${mm(r.pipeLen)} mm (ID ${mm(r.id)})`, weight: r.pipeWeight, rate: r.pipeRate, metal: r.decided?.pipe };
   if (key === "casting") return { dims: ci ? `Flange table size ${r.flangeSize ?? "NA"} · bearing ${r.bearingSize ?? "NA"} (pipe OD ${mm(r.od)})` : `Hub/Gudgeons table up to ${r.hubRow?.upTo ?? "NA"} (pipe OD ${mm(r.od)})`, weight: ci ? r.flangeWeight : r.hubWeight, rate: ci ? r.flangeRate : r.hubRate, metal: ci ? r.flangeMetal ?? "C.S" : i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron") };
-  if (key === "shaft") return { dims: `OD ${mm(r.shaftOd)} × length ${mm(i.shaftLen)} mm`, weight: r.shaftWeight, rate: r.shaftRate, metal: r.decided?.shaft || "by shaft OD" };
+  if (key === "shaft") return { dims: `OD ${mm(r.shaftOd)} × length ${mm(r.shaftLen ?? i.shaftLen)} mm`, weight: r.shaftWeight, rate: r.shaftRate, metal: r.decided?.shaft || "by shaft OD" };
   if (key === "margin") return { dims: `${i.marginPct ?? "NA"}% on pipe + ${ci ? "flange" : "hub/gudgeons"}${r.shaftOn ? " + shaft" : ""}` };
   if (key === "coating") return { dims: `Dia ${mm(i.dia)} × face length ${mm(i.fl)} mm × Rs ${r.coatRate ?? "NA"} / 100 · thickness ${mm(r.coatThk)} mm` };
   if (key === "machining") return { dims: `Finished dia ${mm(i.dia)} mm${r.machRow ? ` · table up to ${r.machRow.upTo}` : ""}` };

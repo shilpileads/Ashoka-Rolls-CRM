@@ -52,7 +52,7 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
   const hIdx = r.hubRow ? T.hubWeight.indexOf(r.hubRow) : -1;
   // which rule decided the metal: rule 1 only when the enquiry / drawing gave it; a metal clicked by hand says so instead
   const byHand = c.typed.includes("pipeMetal") || c.typed.includes("shaftMetal");
-  const ap = byHand ? 0 : i.pipeMetal || i.shaftMetal ? 1 : r.decided.rule === 2 || r.decided.rule === 3 ? r.decided.rule : 0;
+  const ap = byHand ? 0 : i.pipeMetal || i.shaftMetal ? 1 : r.decided.rule >= 2 ? r.decided.rule : 0;
 
   return (
     <div className={`cd${dark ? " dark" : ""}`}>
@@ -95,7 +95,7 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "4px 8px" }}>
               <MetalCol label="Pipe metal" suggested={!i.pipeMetal && !!r.decided.pipe} bad={!r.decided.pipe} value={i.pipeMetal || r.decided.pipe} opts={[["Steel", "Steel"], ["Cast iron", "Iron"]]} onPick={(m) => set({ pipeMetal: m }, "pipeMetal")} />
               <MetalCol label="Hub metal" suggested={!i.hubMetal} value={i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron")} opts={[["Cast iron", "CI"], ["Steel", "Steel"]]} onPick={(m) => set({ hubMetal: m }, "hubMetal")} />
-              <MetalCol label="Shaft metal" faded={!r.shaftOn} bad={r.shaftOn && !r.decided.shaft} value={i.shaftMetal} opts={[["Steel", "Steel"], ["Cast iron", "Iron"]]} onPick={(m) => set({ shaftMetal: m }, "shaftMetal")} />
+              <MetalCol label="Shaft metal" faded={!r.shaftOn} bad={r.shaftOn && !r.decided.shaft} value={i.shaftMetal || r.decided.shaft} opts={[["Steel", "Steel"], ["Cast iron", "Iron"]]} onPick={(m) => set({ shaftMetal: m }, "shaftMetal")} />
             </div>
           </td></tr>
           <tr><td colSpan={2} style={{ padding: "4px 6px" }}>
@@ -179,7 +179,8 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
           <R l="Shaft OD (mm)" tip="FROM ENQUIRY, else sales / technical manager. Else last 2 digits of the bearing number x 6.5.">
             <Num value={i.shaftOd} bad={na("shaftOd")} amber={r.shaftOdSrc === "rule"} placeholder={r.shaftOdSrc === "rule" && r.shaftOd != null ? String(r.shaftOd) : ""} onChange={(v) => set({ shaftOd: v }, "shaftOd")} />
           </R>
-          <R l="Shaft length (mm)" tip="FROM ENQUIRY"><Num value={i.shaftLen} bad={na("shaftLen")} onChange={(v) => set({ shaftLen: v }, "shaftLen")} /></R>
+          <R l="Shaft length (mm)" tip="Worked out from the drawing (see below). Type a length to replace it."><Num value={i.shaftLen} bad={na("shaftLen")} amber={r.shaftLenSrc === "rule"} placeholder={r.shaftLenSrc === "rule" && r.shaftLen != null ? String(r.shaftLen) : ""} onChange={(v) => set({ shaftLen: v }, "shaftLen")} /></R>
+          {r.shaftOn && r.shaftWork?.length ? <tr><td colSpan={2} style={{ padding: "6px 8px", fontSize: 12, lineHeight: 1.6 }}>{r.shaftWork.map((l, k) => <div key={k}>{l}</div>)}</td></tr> : null}
           <R l="Shaft weight (kg)" tip="OD x OD x 3.14 x 7.8 x length / 4,000,000. Type to override."><Num value={i.shaftWeightOv ?? null} amber={r.shaftWeightSrc === "rule"} bad={r.shaftWeight == null} placeholder={r.shaftWeight != null ? fmt(r.shaftWeight) : "NA"} onChange={(v) => set({ shaftWeightOv: v }, "shaftWeightOv")} /></R>
           <R l="Metal rate (Rs/kg)" tip="By shaft OD: below 220 mm Rs 80, 220 mm and above Rs 95. Type to change it for this costing."><Num value={i.shaftRateOv ?? null} amber={i.shaftRateOv == null && r.shaftRate != null} bad={r.shaftOn && r.shaftRate == null} placeholder={r.shaftRate != null ? String(r.shaftRate) : "NA"} onChange={(v) => set({ shaftRateOv: v }, "shaftRateOv")} />{steelHint(r.decided.shaft === "Steel")}</R>
           <R l="SHAFT COST" tip="Shaft weight x rate" cls="cost">{r.shaftOn ? OvNum("shaftCost", i.ov?.shaftCost == null ? r.shaftCost : null) : <Out v="Not applicable" bad={false} />}</R>
@@ -213,7 +214,7 @@ export default function NewRollDashboard({ tables: T, initial, initialTyped, bar
         <Card title="7. Other"><Rows>
           <R l="Sleeve cost" tip="TYPED"><Num value={i.sleeveCost} onChange={(v) => set({ sleeveCost: v }, "sleeveCost")} /></R>
           <R l="Other charges: what" tip="TYPED"><Txt value={i.otherWhat} onChange={(v) => set({ otherWhat: v }, "otherWhat")} /></R>
-          <R l="Other charges (Rs)" tip="TYPED. If 'what' is filled and this is blank, the total stays NA."><Num value={i.otherAmount} bad={r.otherPending} onChange={(v) => set({ otherAmount: v }, "otherAmount")} /></R>
+          <R l="Other charges (Rs)" tip="TYPED. Optional. Left blank, nothing is added to the total."><Num value={i.otherAmount} onChange={(v) => set({ otherAmount: v }, "otherAmount")} /></R>
         </Rows></Card>
 
         <Card title="8. Total cost" sub="one roller" className="two">

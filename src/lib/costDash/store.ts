@@ -65,6 +65,9 @@ export async function saveCosting(a: { enquiryId: number; rollId: number | null;
        approved_by=CASE WHEN $10::boolean THEN enquiry_costings.approved_by ELSE NULL END, approved_at=CASE WHEN $10::boolean THEN enquiry_costings.approved_at ELSE NULL END,
        approved_total=CASE WHEN $10::boolean THEN enquiry_costings.approved_total ELSE NULL END`,
     [a.enquiryId, a.rollId, a.kind, JSON.stringify(a.inputs), JSON.stringify(a.typed), JSON.stringify(versions), JSON.stringify(result), total, a.userId, !!same]);
+  // the location is the enquiry's, not one roller line's: the other lines of this enquiry (not approved ones) take the same text
+  const contact = String((a.inputs as { contact?: string }).contact ?? "").trim();
+  if (contact) await run("UPDATE enquiry_costings SET inputs=jsonb_set(inputs,'{contact}',to_jsonb($3::text)) WHERE enquiry_id=$1::int AND COALESCE(roll_id,0)<>COALESCE($2::int,0) AND status<>'approved' AND COALESCE(inputs->>'contact','')<>$3::text", [a.enquiryId, a.rollId, contact]).catch(() => {});
   // the quantity on the costing sheet is the quantity of that roller line, so every screen says the same
   const qty = Math.round(Number((a.inputs as { qty?: number | null }).qty));
   if (a.rollId != null && qty > 0) await run("UPDATE enquiry_rolls SET qty=$3 WHERE id=$2 AND enquiry_id=$1 AND qty IS DISTINCT FROM $3", [a.enquiryId, a.rollId, qty]);

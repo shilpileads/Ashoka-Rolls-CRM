@@ -13,6 +13,8 @@ const avgOf = (range: string | null): number | null => { if (!range) return null
 export const avgThickness = (r: PipeThkRow | null) => (r ? avgOf(r.range) : null);
 
 export const NEW_ROLL_MARGIN = 40;
+/** Shaft length: mm of shaft that sits inside the hub on each side: 300 for a roll under 500 mm dia, 500 for a roll of 500 mm dia and above. */
+export const SHAFT_BIG_ROLL = 500, SHAFT_INSIDE_BIG = 500, SHAFT_INSIDE_SMALL = 300;
 /** Cast iron for the HUB has its own rate (the pipe and the shaft use the Cast iron rate). Used when the metal rates table has no "Cast iron hub" row. */
 export const HUB_CI_RATE = 90;
 /** A Cast iron pipe is machined from a casting: its OD is the finished OD (dia less the coating both sides) plus this machining allowance, in mm. A Steel pipe gets none. */
@@ -50,17 +52,27 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
   if (thk == null && L) { const u = upperEnd(L.thickness); if (u != null) { thk = u; thkSrc = "card"; } }
 
   // metals: rules 1 to 4 decide; the hand-chosen button always overrides; nothing else is ever assumed
-  let hint: Metal = "", rule: 0 | 1 | 2 | 3 | 4 = 0, why = "not on the drawing: ask the technical manager";
+  let hint: Metal = "", rule: 0 | 1 | 2 | 3 | 4 | 5 | 6 = 0, why = "not on the drawing: ask the technical manager";
   if (i.shrinkHub) { hint = "Steel"; rule = 2; why = "rule 2: shrink-fitted hub/gudgeons on the drawing"; }
   else if (i.flanges) { hint = "Cast iron"; rule = 3; why = "rule 3: flanges and bolts on the drawing"; }
   else if (dia != null && dia >= 800) {
     hint = "Cast iron"; rule = 4;
-    why = dia >= 1200 && dia <= 1500 ? "rule 4: rollers of dia 1200-1500 are always Cast iron pipe" : "rule 4: dia 800 and above is Cast iron pipe in about 90% of cases";
+    why = dia >= 1200 && dia <= 1500 ? `rule 4: dia ${dia} mm (1200-1500) is always Cast iron pipe` : `rule 4: dia ${dia} mm is 800 and above, so Cast iron pipe in about 90% of cases`;
+  }
+  else if (i.pipeThk != null && i.pipeThk > 60) { hint = "Cast iron"; rule = 5; why = `rule 5: shell thickness ${i.pipeThk} mm is above 60 mm, so Cast iron pipe`; }
+  else if (L && dia != null) {
+    // below dia 800: press / size press / touch / BDR / blind drill / suction rollers are Cast iron (flanged, bolted); any other roller is a Steel pipe with shrink-fitted hubs
+    const pressType = /press|touch|bdr|blind|suction/i.test(L.roller);
+    hint = pressType ? "Cast iron" : "Steel"; rule = 6;
+    why = pressType ? `rule 6: ${L.roller} is a press / size press / touch / BDR / suction roller, so Cast iron, flanged and bolted (dia ${dia} mm is below 800)`
+      : `rule 6: ${L.roller} is not a press / size press / touch / BDR / suction roller and dia ${dia} mm is below 800, so a Steel pipe with shrink-fitted hubs/gudgeons`;
   }
   const pm: Metal = i.pipeMetal || hint;
   const hm: Metal = i.hubMetal || (i.shrinkHub ? "Steel" : "Cast iron");
-  const sm: Metal = i.shaftMetal;
-  const decided = { pipe: pm, hub: hm, shaft: sm, rule: i.pipeMetal ? (1 as const) : rule, why: i.pipeMetal ? "rule 1: chosen from the drawing" : why };
+  // the shaft is steel: on a Steel pipe it is taken as Steel unless another metal is picked by hand
+  const smAuto: Metal = !i.shaftMetal && pm === "Steel" ? "Steel" : "";
+  const sm: Metal = i.shaftMetal || smAuto;
+  const decided = { pipe: pm, hub: hm, shaft: sm, rule: i.pipeMetal ? (1 as const) : rule, why: (i.pipeMetal ? "rule 1: chosen from the drawing" : why) + (smAuto ? "; shaft: Steel (the shaft of a steel-pipe roller is steel)" : "") };
   if (i.pipeMetal && hint && i.pipeMetal !== hint) conf.push(`Pipe metal chosen by hand differs from the hint (${hint}: ${why}).`);
 
   // 1 pipe
@@ -152,13 +164,46 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
   let sod = i.shaftOd, sodSrc: Src | null = sod != null ? "enquiry" : null;
   // shaft OD from the bearing number: its last 2 digits x 6.5 (6218 gives 117, 23248K gives 312). A drawing or typed value always wins.
   if (sod == null && bn.length >= 2) { sod = 6.5 * +bn.slice(-2); sodSrc = "rule"; }
-  const sln = i.shaftLen;
+  // shaft length: typed / from the enquiry wins; else the journal steps of the drawing x 2 sides + the length inside the hub x 2 sides (300 mm each side under 500 mm dia, 500 mm from 500 mm dia)
+  const jl = (i.journalLens ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number).filter((x) => x > 0) ?? [];
+  const jsum = jl.length ? jl.reduce((a, b) => a + b, 0) : null;
+  const insideEach = i.insideEach != null ? i.insideEach : dia != null ? (dia >= SHAFT_BIG_ROLL ? SHAFT_INSIDE_BIG : SHAFT_INSIDE_SMALL) : null;
+  const slnAuto = jsum != null && insideEach != null ? jsum * 2 + insideEach * 2 : null;
+  const sln = i.shaftLen != null ? i.shaftLen : slnAuto;
+  const slnSrc: Src | null = i.shaftLen != null ? "typed" : slnAuto != null ? "rule" : null;
   const swAuto = shaftOn && sod != null && sln != null ? (sod * sod * 3.14 * 7.8 * sln) / 4e6 : null;
   const sw = i.shaftWeightOv != null ? i.shaftWeightOv : swAuto;
   const swSrc: Src | null = i.shaftWeightOv != null ? "typed" : swAuto != null ? "rule" : null;
   // shaft metal rate by the shaft OD: below 220 mm Rs 80, 220 mm and above Rs 95 (a rate typed over it wins; with no shaft OD the metal table's rate is used)
   const sr = shaftOn ? (i.shaftRateOv != null ? i.shaftRateOv : sod != null ? (sod >= SHAFT_RATE_SPLIT ? SHAFT_RATE_FROM : SHAFT_RATE_BELOW) : sm ? rate(sm) : null) : null;
   const sc = shaftOn ? ovn("shaftCost", sw != null && sr != null ? sw * sr : null) : 0;
+
+  // the shaft working, in plain lines (shown under the shaft boxes)
+  const q = (v: number) => (Math.round(v * 100) / 100).toLocaleString("en-IN");
+  const shaftWork: string[] = [];
+  const shaftRows: [string, string, string][] = [];   // the same working as a table: step, how, result
+  if (shaftOn) {
+    if (jsum != null) {
+      shaftRows.push(["Journals, one side (from the drawing)", jl.map(q).join(" + "), `${q(jsum)} mm`], ["Journals, both sides", `${q(jsum)} × 2`, `${q(jsum * 2)} mm`]);
+      if (insideEach != null) shaftRows.push(["Shaft inside the hub, both sides", `${q(insideEach)} × 2${i.insideEach != null ? " (typed)" : `   (a roll under ${SHAFT_BIG_ROLL} mm dia takes ${SHAFT_INSIDE_SMALL} each side, ${SHAFT_BIG_ROLL} mm and above takes ${SHAFT_INSIDE_BIG}; this roll is ${q(dia as number)} mm)`}`, `${q(insideEach * 2)} mm`], ["Shaft length", `${q(jsum * 2)} + ${q(insideEach * 2)}${i.shaftLen != null ? `   (${q(i.shaftLen)} mm is typed, so that is used instead)` : ""}`, `${q(slnAuto as number)} mm`]);
+    } else if (i.shaftLen != null) shaftRows.push(["Shaft length", "typed / from the enquiry", `${q(i.shaftLen)} mm`]);
+    else shaftRows.push(["Shaft length", "journals both sides + inside the hub both sides: the drawing's journal steps are needed, or type the length", "NA"]);
+    if (sod != null && sln != null) shaftRows.push(["Shaft weight", `${q(sod)}² × 3.14 × 7.8 × ${q(sln)} ÷ 4,000,000${i.shaftWeightOv != null ? " (typed)" : ""}`, sw != null ? `${q(sw)} kg` : "NA"]);
+    if (sw != null && sr != null) shaftRows.push(["Shaft cost", `${q(sw)} kg × Rs ${q(sr)}/kg   (shaft OD under ${SHAFT_RATE_SPLIT} mm is Rs ${SHAFT_RATE_BELOW}, ${SHAFT_RATE_SPLIT} mm and above is Rs ${SHAFT_RATE_FROM}${i.shaftRateOv != null ? "; a rate is typed" : ""})`, `Rs ${q(sw * sr)}`]);
+  }
+  if (shaftOn) {
+    if (jsum != null) {
+      shaftWork.push(`Journals, one side (from the drawing): ${jl.map(q).join(" + ")} = ${q(jsum)} mm. Both sides: ${q(jsum)} × 2 = ${q(jsum * 2)} mm`);
+      if (insideEach != null) {
+        shaftWork.push(`Inside the hub: ${q(insideEach)} mm × 2 sides = ${q(insideEach * 2)} mm${i.insideEach != null ? " (typed)" : `   [rule: a roll under ${SHAFT_BIG_ROLL} mm dia takes ${SHAFT_INSIDE_SMALL} mm each side, ${SHAFT_BIG_ROLL} mm and above takes ${SHAFT_INSIDE_BIG} mm. This roll is ${q(dia as number)} mm]`}`);
+        shaftWork.push(`Shaft length = ${q(jsum * 2)} + ${q(insideEach * 2)} = ${q(slnAuto as number)} mm`);
+      } else shaftWork.push("Inside the hub: the finished dia is needed to know it (under 500 mm dia: 300 mm each side; 500 mm and above: 500 mm each side)");
+      if (i.shaftLen != null) shaftWork.push(`A length of ${q(i.shaftLen)} mm is typed, so that is used instead`);
+    } else if (i.shaftLen != null) shaftWork.push(`Shaft length: ${q(i.shaftLen)} mm (typed / from the enquiry)`);
+    else shaftWork.push("Shaft length = journals, both sides + inside the hub, both sides. The drawing's journal steps are needed, or type the length.");
+    if (sod != null && sln != null) shaftWork.push(`Shaft weight = ${q(sod)}² × 3.14 × 7.8 × ${q(sln)} ÷ 4,000,000 = ${sw != null ? q(sw) : "NA"} kg${i.shaftWeightOv != null ? " (typed)" : ""}`);
+    if (sw != null && sr != null) shaftWork.push(`Shaft cost = ${q(sw)} kg × Rs ${q(sr)}/kg = Rs ${q(sw * sr)}   [rate: shaft OD under ${SHAFT_RATE_SPLIT} mm is Rs ${SHAFT_RATE_BELOW}, ${SHAFT_RATE_SPLIT} mm and above is Rs ${SHAFT_RATE_FROM}${i.shaftRateOv != null ? "; a rate is typed" : ""}]`);
+  }
 
   // 4 margin
   const mg = i.marginPct;
@@ -179,7 +224,6 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
 
   // 7 other
   const slc = i.sleeveCost ?? 0, ocv = i.otherAmount ?? 0;
-  const ocPend = i.otherWhat.trim() !== "" && i.otherAmount == null;
 
   const parts: Part[] = [
     { key: "pipe", label: "Pipe", value: pc },
@@ -190,7 +234,8 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
     { key: "machining", label: "Machining", value: mc },
   ];
   const allOk = parts.every((p) => p.value != null);
-  const total = allOk && !ocPend ? parts.reduce((a, p) => a + (p.value as number), 0) + slc + ocv : null;
+  // other charges are optional: a blank price adds nothing and never holds the total back
+  const total = allOk ? parts.reduce((a, p) => a + (p.value as number), 0) + slc + ocv : null;
 
   // Missing (who to ask) and NA fields (shown red)
   if (!i.client.trim()) { miss.push({ item: "Client name", ask: "enquiry" }); na.push("client"); }
@@ -216,11 +261,10 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
   if (i.bearingHouse == null) na.push("bearingHouse");
   if (!i.sleeve.trim()) na.push("sleeve");
   if (shaftOn && sod == null) { miss.push({ item: "Shaft OD (no bearing size and no drawing)", ask: "sales manager / technical manager" }); na.push("shaftOd"); }
-  if (shaftOn && sln == null) { miss.push({ item: "Shaft length", ask: "client / enquiry" }); na.push("shaftLen"); }
+  if (shaftOn && sln == null) { miss.push({ item: "Shaft length (type the journal steps from the drawing, or the length)", ask: "client / enquiry" }); na.push("shaftLen"); }
   if (od != null && pt == null) miss.push({ item: "Pipe thickness (no table range for this pipe OD)", ask: "Mohit / sales manager" });
   if (dia != null && dia > 1200 && OV.machCost == null && !machAbove) miss.push({ item: "Machining: dia above the table (1200)", ask: "Mohit" });
   if (od != null && od <= 0) miss.push({ item: "Pipe OD is zero or negative: check dia and coating thickness", ask: "client / enquiry" });
-  if (ocPend) miss.push({ item: `Price of ${i.otherWhat.trim()}`, ask: "sales manager / Mohit" });
   if (mg == null) miss.push({ item: "Value addition %", ask: "Mohit" });
 
   return {
@@ -231,9 +275,10 @@ export function costNewRoll(i: NewRollInput, T: Tables): NewRollResult {
     hubRow: pm === "Steel" ? hubRow : null, hubWeight: hw, hubRate: hr, hubCost: hc,
     flangeMetal: pm === "Cast iron" ? fMetal : null, flangeRate: fRate, flangeSize: fsz, bearingSize: bs, flangeWeight: fw, flangeCost: fc,
     casting, castingLabel: pm === "Cast iron" ? "Flange" : "Hub",
+    shaftLen: shaftOn ? sln : null, shaftLenSrc: shaftOn ? slnSrc : null, journalSum: shaftOn ? jsum : null, insideEachUsed: shaftOn ? insideEach : null, shaftWork, shaftRows,
     shaftOn, shaftOd: shaftOn ? sod : null, shaftOdSrc: shaftOn ? sodSrc : null, shaftWeight: sw, shaftRate: sr, shaftCost: shaftOn ? sc : null,
     marginPct: mg, margin: mv, coatRate: cr, coatRateSrc: crSrc, coatCost: cc,
-    machRow: mrow, machAbove, machCost: mc, sleeveCost: slc, otherAmount: ocv, otherPending: ocPend,
+    machRow: mrow, machAbove, machCost: mc, sleeveCost: slc, otherAmount: ocv,
     parts, total, na, missing: miss, conf, flags,
   };
 }

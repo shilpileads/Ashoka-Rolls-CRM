@@ -27,6 +27,7 @@ const DASH = { href: "/", label: "Dashboard" };
 const JOBWORK = { href: "/jobwork", label: "Jobwork" };
 const ACTIVITY = { href: "/?view=activity&period=all&tally=all&m=all", label: "Recent activity" };
 const QUOTES = { href: "/quotes", label: "Quotations" };
+const SHEETS = { href: "/sheets", label: "Costing sheets" };
 const APPROVALS = { href: "/approvals", label: "Approvals" };
 const MORE = [
   { href: "/match", label: "To confirm" },
@@ -43,16 +44,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const waiting = split.fresh + split.replies;
   const updates = await unseenUpdates();
   const toConfirm = await pendingMatches();
-  const badge = (href: string) => (href === "/mail" && waiting > 0 ? <span className="ml-2 rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{waiting}</span> : href === "/match" && toConfirm > 0 ? <span className="ml-2 rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{toConfirm}</span> : href === "/updates" && updates > 0 ? <span className="ml-2 rounded-full bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{updates}</span> : null);
+  const sheetsPending = (await import("@/lib/db").then((m) => m.query<{ n: number }>("SELECT count(*)::int AS n FROM enquiry_costings ec JOIN enquiries e ON e.id=ec.enquiry_id WHERE ec.status<>'approved' AND e.duplicate_of IS NULL AND NOT EXISTS (SELECT 1 FROM quotes x WHERE x.enquiry_id=ec.enquiry_id AND NOT x.is_test AND x.status<>'superseded')")).catch(() => [{ n: 0 }]))[0]?.n ?? 0;   // costing sheets waiting for the MD's approval
+  const badge = (href: string) => (href === "/sheets" && sheetsPending > 0 ? <span className="ml-2 rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{sheetsPending}</span> : href === "/mail" && waiting > 0 ? <span className="ml-2 rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{waiting}</span> : href === "/match" && toConfirm > 0 ? <span className="ml-2 rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{toConfirm}</span> : href === "/updates" && updates > 0 ? <span className="ml-2 rounded-full bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{updates}</span> : null);
   // what each role sees on the left: everyone has Home and the Dashboard; the rest is for the admin and the MD
-  const menu = role === "admin" ? [HOME, DASH, JOBWORK, ACTIVITY, QUOTES] : role === "md" ? [HOME, DASH, JOBWORK, APPROVALS] : [HOME, DASH];
+  const menu = role === "admin" ? [HOME, DASH, JOBWORK, ACTIVITY, SHEETS, QUOTES] : role === "md" ? [HOME, DASH, SHEETS, JOBWORK, APPROVALS] : [HOME, DASH];
   const more = role === "admin" ? MORE : [];
   if (!me) return (
-    <html lang="en" className={`${geist.variable} h-full antialiased`}><body className="min-h-full bg-stone-50 text-stone-900">{children}</body></html>
+    <html lang="en" className={`${geist.variable} h-full antialiased`}><body suppressHydrationWarning className="min-h-full bg-stone-50 text-stone-900">{children}</body></html>
   );
   return (
     <html lang="en" className={`${geist.variable} h-full antialiased`}>
-      <body className="min-h-full bg-stone-50 text-stone-900">
+      <body suppressHydrationWarning className="min-h-full bg-stone-50 text-stone-900">
         <Suspense fallback={null}><NavProgress /></Suspense>
         <div className="flex min-h-screen">
           <aside className="no-print hidden w-40 shrink-0 flex-col border-r border-stone-200 bg-white md:flex">
